@@ -27,3 +27,6 @@ dist-ssr
 .env
 .env.local
 .env.production
+
+# Real passenger messages, never commit these (the repo is public)
+test/*.local.*

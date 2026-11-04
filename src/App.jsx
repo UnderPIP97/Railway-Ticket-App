@@ -1,10 +1,92 @@
-import { useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
+import TrainScene from './Scene.jsx';
+import { DetectChips, TypedHint } from './ComposerParts.jsx';
+import { extractRecords } from './extract.js';
+
+const PRIORITIES = ['Important', 'Urgent', 'Normal'];
+
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// "LTT-RJY" -> ['LTT', 'RJY']
+const splitRoute = (destination) => {
+  const [from = '—', to = '—'] = (destination || '').split('-').map(s => s.trim()).filter(Boolean);
+  return [from, to];
+};
+
+const ClipboardIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="8" y="3" width="8" height="4" rx="1" />
+    <path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" />
+  </svg>
+);
+
+const PencilIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+  </svg>
+);
+
+const CloseIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+    <path d="M18 6L6 18M6 6l12 12" />
+  </svg>
+);
+
+const ArrowUpIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 19V5M5 12l7-7 7 7" />
+  </svg>
+);
+
+// Big origin-to-destination line at the top of a ticket
+function TicketRoute({ destination }) {
+  const [from, to] = splitRoute(destination);
+  return (
+    <div className="route" aria-label={`Route ${from} to ${to}`}>
+      <span className="route-stn">{from}</span>
+      <span className="route-track" aria-hidden="true">
+        <span className="route-run">
+          <span className="route-train">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2C7.6 2 4 2.5 4 6v9.5A3.5 3.5 0 0 0 7.5 19L6 20.5v.5h2.2l2-2h3.6l2 2H18v-.5L16.5 19a3.5 3.5 0 0 0 3.5-3.5V6c0-3.5-3.6-4-8-4zM7.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3.5-6H6V6h5v4zm2 0V6h5v4h-5zm3.5 6a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z" />
+            </svg>
+          </span>
+        </span>
+      </span>
+      <span className="route-stn">{to}</span>
+    </div>
+  );
+}
+
+function PrioritySelect({ value, onChange }) {
+  const idx = PRIORITIES.indexOf(value);
+  return (
+    <>
+      <span className="segment-label" aria-hidden="true">Priority</span>
+      <div className="segment" role="group" aria-label="Priority">
+        {idx >= 0 && <span className="segment-thumb" style={{ '--idx': idx }} aria-hidden="true" />}
+        {PRIORITIES.map((option) => (
+          <button
+            key={option}
+            type="button"
+            className={option === 'Urgent' ? 'is-urgent' : ''}
+            aria-pressed={value === option}
+            onClick={() => onChange(option)}
+          >
+            {option}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
 
 function App() {
-  const [view, setView] = useState('home'); // 'home', 'manual', 'chat'
+  const [view, setView] = useState('chat'); // 'chat', 'manual'
   const [formData, setFormData] = useState({
     train: '',
     date: '',
@@ -20,6 +102,92 @@ function App() {
   const [chatInput, setChatInput] = useState('');
   const [parsedData, setParsedData] = useState(null);
   const [multipleParsed, setMultipleParsed] = useState(null);
+  const [parseError, setParseError] = useState('');
+  const [scanKey, setScanKey] = useState(0); // bumps when Extract is pressed, replays the scan
+  const [printKey, setPrintKey] = useState(0); // bumps when results arrive, replays the ticket
+  const [reading, setReading] = useState(false);
+  const [readSource, setReadSource] = useState('ai'); // 'ai', or 'rules' when the AI reader was unavailable
+  const [leaving, setLeaving] = useState(false);
+  const [removingIds, setRemovingIds] = useState([]);
+  const [toast, setToast] = useState(null);
+  const [scrolled, setScrolled] = useState(false);
+
+  const composerRef = useRef(null);
+  const previewRef = useRef(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Grow the message box to fit what was pasted, the CSS max-height caps it
+  useEffect(() => {
+    const box = composerRef.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${box.scrollHeight}px`;
+  }, [chatInput, view]);
+
+  // Bring the printed ticket into view, it lands below the fold on phones
+  useEffect(() => {
+    if (printKey > 0 && previewRef.current) {
+      previewRef.current.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    }
+  }, [printKey]);
+
+  // Confirm the add, then go back up so the next message can be pasted straight away
+  const notifyAdded = (count) => {
+    setToast({ id: Date.now(), text: count > 1 ? `${count} records added` : 'Record added' });
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  };
+
+  // Reads the message while the scan plays, then prints the ticket
+  const handleExtract = async () => {
+    setParseError('');
+    setReading(true);
+    setScanKey(k => k + 1);
+
+    const minimumScan = new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 800));
+    const [{ records: results, source }] = await Promise.all([extractRecords(chatInput), minimumScan]);
+
+    setReading(false);
+    setPrintKey(k => k + 1);
+    setReadSource(source);
+    setParsedData(results.length === 1 ? results[0] : null);
+    setMultipleParsed(results.length > 1 ? results : null);
+    if (results.length === 0) {
+      setParseError('Could not find a ticket request in this message. Please check it, or fill it in manually.');
+    }
+  };
+
+  // Plays the tear-off before the record is actually added
+  const leaveThen = (addRecords) => {
+    if (prefersReducedMotion()) {
+      addRecords();
+      return;
+    }
+    setLeaving(true);
+    setTimeout(() => {
+      addRecords();
+      setLeaving(false);
+    }, 520);
+  };
+
+  const pasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        setChatInput(text);
+        setParseError('');
+      } else {
+        composerRef.current?.focus();
+      }
+    } catch {
+      // Clipboard access denied or unavailable, let them long-press to paste instead
+      composerRef.current?.focus();
+    }
+  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -31,14 +199,15 @@ function App() {
 
   const handleAddRecord = () => {
     // Validate required fields
-    if (!formData.train || !formData.date || !formData.name || !formData.pnr || 
+    if (!formData.train || !formData.date || !formData.name || !formData.pnr ||
         !formData.noOfBerth || !formData.destination || !formData.requestFrom || !formData.priority) {
       alert('Please fill all fields');
       return;
     }
 
     setRecords(prev => [...prev, { ...formData, id: Date.now() }]);
-    
+    notifyAdded(1);
+
     // Clear form
     setFormData({
       train: '',
@@ -53,7 +222,13 @@ function App() {
   };
 
   const handleDeleteRecord = (id) => {
-    setRecords(prev => prev.filter(record => record.id !== id));
+    const remove = () => setRecords(prev => prev.filter(record => record.id !== id));
+    if (prefersReducedMotion()) {
+      remove();
+      return;
+    }
+    setRemovingIds(prev => [...prev, id]);
+    setTimeout(remove, 280);
   };
 
   const handleClearForm = () => {
@@ -69,122 +244,12 @@ function App() {
     });
   };
 
-  const parseMessageInput = () => {
-    const text = chatInput;
-
-    // Split into multiple messages by common separators:
-    // numbered lists (1. 2. 3.), double newlines, or "---" dividers
-    const messageBlocks = text
-      .split(/(?:\n{2,}|---+|\d+\.\s+(?=PNR|Trn|TRN|Train|Name|DOJ))/i)
-      .map(b => b.trim())
-      .filter(b => b.length > 5);
-
-    const parseBlock = (block) => {
-      // PNR
-      const pnrMatch = block.match(/PNR[:\s–-]*(\d{10,12})/i);
-      const pnr = pnrMatch ? pnrMatch[1] : '';
-
-      // Train
-      const trainMatch = block.match(/(?:TRN|Trn|Train)[:\s–-]*(\d{4,5})/i);
-      const train = trainMatch ? trainMatch[1] : '';
-
-      // Date - convert "26-04" or "26/04" or "26/04/26" to "26/04/2026"
-      let date = '';
-      const dateMatch = block.match(/(?:DOJ|Dt|Date)[:\s–-]*(\d{1,2})[-\/](\d{1,2})(?:[-\/](\d{2,4})?)?/i);
-      if (dateMatch) {
-        const day = dateMatch[1].padStart(2, '0');
-        const month = dateMatch[2].padStart(2, '0');
-        let year = dateMatch[3];
-        if (!year) year = '2026';
-        else if (year.length === 2) year = '20' + year;
-        date = `${day}/${month}/${year}`;
-      }
-
-      // Name - improved to handle more formats
-      let name = '';
-      const nameMatch = block.match(/(?:Name)[:\s.–-]*([A-Za-z\s+\d]+?)(?:\n|Mobile|Mob|\d{10}|Class|$)/i);
-      if (nameMatch) {
-        name = nameMatch[1].trim();
-      } else {
-        // Look for a line of all caps with optional +N suffix (e.g. AMIT VERMA+2)
-        const keywords = /^(PNR|TRN|DOJ|CLASS|BERTH|FROM|FRM|DP|MOBILE|MOB|GM|SECRETARY|PUNE|CSTM|LTT|NDLS|HWH|DBG|TO|REGARDS|GOOD|AFTERNOON|EVENING|MORNING|REQUEST|KINDLY)/i;
-        const lines = block.split(/\n/);
-        for (const line of lines) {
-          const l = line.trim();
-          // Match: "AMIT VERMA" or "AMIT VERMA+2" or "Sharad sharma"
-          if (/^[A-Z][A-Za-z\s]+(\+\d+)?$/.test(l) && l.replace(/\+\d+/, '').trim().length > 3 && l.length < 35 && !keywords.test(l)) {
-            name = l;
-            break;
-          }
-        }
-      }
-
-      // No. of Berth - extract count and class separately
-      let noOfBerth = '';
-      const berthCountMatch = block.match(/(\d+)\s*berth/i);
-      const berthCount = berthCountMatch ? berthCountMatch[1] : '';
-      const classMatch = block.match(/(?:Class)[:\s–-]*([A-Z0-9]{1,3})(?:\s|\d|,|$|\n)/i);
-      const travelClass = classMatch ? classMatch[1].toUpperCase() : '';
-      
-      if (berthCount && travelClass) {
-        noOfBerth = `${travelClass}-${berthCount}`;
-      } else if (travelClass) {
-        // If only class is mentioned, default to CLASS-1
-        noOfBerth = `${travelClass}-1`;
-      } else if (berthCount) {
-        noOfBerth = berthCount;
-      }
-
-      // Destination - improved to handle "From – LTT/ KYN To : PRYJ" format
-      let destination = '';
-      // Try format: "From – LTT/ KYN To : PRYJ"
-      const destMatch1 = block.match(/(?:From|Frm)[:\s–-]*([A-Z\/\s]+?)\s*(?:To|TO)[:\s–-]*([A-Z]+)/i);
-      if (destMatch1) {
-        const from = destMatch1[1].trim().replace(/\s*\/\s*/g, '/').split(/\s+/)[0]; // Take first station if multiple
-        const to = destMatch1[2].trim();
-        destination = `${from}-${to}`;
-      } else {
-        // Try format: "LTT-RJY" or "LTT - RJY"
-        const destMatch2 = block.match(/([A-Z]{3,5})\s*[-–]\s*([A-Z]{3,5})/);
-        if (destMatch2) {
-          destination = `${destMatch2[1]}-${destMatch2[2]}`;
-        }
-      }
-
-      // Request From - extract only the authority name, not the request text
-      let requestFrom = 'Secretary CR';
-      const requestMatch = block.match(/(GM|Secretary\s*CR|Secretary|Chief|Officer)\s*(?:sir|CR)?/i);
-      if (requestMatch) {
-        requestFrom = requestMatch[0].trim();
-      }
-
-      // Priority
-      const priority = /urgent|emergency/i.test(block) ? 'Urgent' : 'Important';
-
-      return { train, date, name, pnr, noOfBerth, destination, requestFrom, priority };
-    };
-
-    const results = messageBlocks.map(parseBlock).filter(r => r.pnr || r.train || r.name);
-
-    if (results.length === 0) {
-      alert('Could not extract any details. Please check the message format.');
-      return;
-    }
-
-    if (results.length === 1) {
-      setParsedData(results[0]);
-      setMultipleParsed(null);
-    } else {
-      setMultipleParsed(results);
-      setParsedData(null);
-    }
-  };
-
   const confirmParsedData = () => {
     if (parsedData) {
       setRecords(prev => [...prev, { ...parsedData, id: Date.now() }]);
       setChatInput('');
       setParsedData(null);
+      notifyAdded(1);
     }
   };
 
@@ -194,18 +259,23 @@ function App() {
       setRecords(prev => [...prev, ...newRecords]);
       setChatInput('');
       setMultipleParsed(null);
+      notifyAdded(newRecords.length);
     }
   };
 
+  // Editing a field means someone has looked at it, so its warning goes away
+  const withEdit = (item, field, value) => ({
+    ...item,
+    [field]: value,
+    flags: { ...item.flags, [field]: undefined },
+  });
+
   const editMultipleParsedField = (index, field, value) => {
-    setMultipleParsed(prev => prev.map((item, i) => i === index ? { ...item, [field]: value } : item));
+    setMultipleParsed(prev => prev.map((item, i) => i === index ? withEdit(item, field, value) : item));
   };
 
   const editParsedField = (field, value) => {
-    setParsedData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setParsedData(prev => withEdit(prev, field, value));
   };
 
   const MANDATORY_FIELDS = ['train', 'date', 'name', 'pnr', 'noOfBerth', 'destination', 'requestFrom'];
@@ -478,271 +548,312 @@ function App() {
     doc.save(`ACM_RES_Ticket_Records_${currentDate.replace(/\//g, '-')}.pdf`);
   };
 
+  // ── Reusable field list for previews ──────────────────────────────
+  const PREVIEW_FIELDS = [
+    { label: 'Passenger Name', field: 'name', wide: true },
+    { label: 'Train Number', field: 'train', mono: true },
+    { label: 'Date', field: 'date', mono: true },
+    { label: 'PNR Number', field: 'pnr', mono: true },
+    { label: 'No. of Berth', field: 'noOfBerth' },
+    { label: 'Destination', field: 'destination' },
+    { label: 'Request From', field: 'requestFrom' },
+  ];
+
+  const urgentCount = records.filter((record) => record.priority === 'Urgent').length;
+  const trainCount = new Set(records.map((record) => record.train)).size;
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
+  const renderTicket = (item, onEdit, kicker, action, children) => {
+    const found = PREVIEW_FIELDS.filter(({ field }) => item[field]).length;
+    const missing = PREVIEW_FIELDS.length - found;
+    const toCheck = PREVIEW_FIELDS.filter(({ field }) => item.flags?.[field]).length;
+    const summary = missing > 0 ? `${missing} missing` : toCheck > 0 ? `${toCheck} to check` : `All ${found} found`;
+    return (
+      <>
+        <div className="pass">
+          <div className="pass-head">
+            <span className="pass-kicker">{kicker}</span>
+            {action}
+            <span className={`found ${missing === 0 && toCheck === 0 ? 'found--all' : ''}`}>
+              <span className="pips" aria-hidden="true">
+                {PREVIEW_FIELDS.map((_, i) => (
+                  <i key={i} className={i < found ? 'on' : ''} style={{ '--p': i }} />
+                ))}
+              </span>
+              {summary}
+            </span>
+          </div>
+          <TicketRoute destination={item.destination} />
+        </div>
+        <div className="ticket-body">
+          <div className="perf" aria-hidden="true" />
+          <div className="cell-grid">
+            {PREVIEW_FIELDS.map(({ label, field, wide, mono }, i) => (
+              <label
+                key={field}
+                className={`cell ${wide ? 'cell--wide' : ''} ${!item[field] ? 'cell--missing' : item.flags?.[field] ? 'cell--check' : ''}`}
+                style={{ '--i': i }}
+              >
+                <span className="cell-label">{label}{!item[field] && <em>Required</em>}</span>
+                <input
+                  type="text"
+                  className={mono ? 'mono' : ''}
+                  value={item[field]}
+                  onChange={(e) => onEdit(field, e.target.value)}
+                />
+                {item[field] && item.flags?.[field] && <span className="cell-note">{item.flags[field]}</span>}
+              </label>
+            ))}
+          </div>
+          <PrioritySelect value={item.priority} onChange={(value) => onEdit('priority', value)} />
+          {children}
+        </div>
+      </>
+    );
+  };
+
+  const RecordsSection = () => (
+    <div className="rec-section">
+      <div className="rec-head">
+        <h2>Records <span className="rec-count">{records.length}</span></h2>
+        <button className="link-danger" onClick={() => { if (window.confirm('Clear all records?')) setRecords([]); }}>
+          Clear all
+        </button>
+      </div>
+      <div className="rec-list">
+        {records.map((record, idx) => {
+          const [from, to] = splitRoute(record.destination);
+          return (
+            <div key={record.id} className={`stub ${removingIds.includes(record.id) ? 'stub--out' : ''}`}>
+              <span className="stub-num">{idx + 1}</span>
+              <div className="stub-body">
+                <p className="stub-route">{from} <i>→</i> {to}<span className="stub-train">{record.train}</span></p>
+                <p className="stub-name">{record.name} · {record.noOfBerth}</p>
+                <p className="stub-meta">PNR {record.pnr} · {record.date}</p>
+                <div className="rec-tags">
+                  {record.requestFrom && <span className="tag">{record.requestFrom}</span>}
+                  <span className={`tag ${record.priority === 'Urgent' ? 'tag--urgent' : ''}`}>{record.priority}</span>
+                </div>
+              </div>
+              <button className="stub-del" onClick={() => handleDeleteRecord(record.id)} aria-label={`Remove record ${idx + 1}`}>✕</button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   return (
-    <div>
-      {view === 'home' && (
-        <div className="home-view">
-          <div className="welcome-header">
-            <div className="welcome-badge">Indian Railways · PCCM Office CSMT</div>
-            <h1>Welcome back, Pravin</h1>
-            <p>Generate ticket booking records in seconds</p>
-          </div>
+    <div className="app">
+      <div className="page-bg" aria-hidden="true"><span /><span /><span /></div>
 
-          <div className="option-cards">
-            <div className="option-card" onClick={() => setView('chat')}>
-              <div className="option-card-icon purple">⚡</div>
-              <h3>AI Assist</h3>
-              <p>Paste a message and let the system extract all details automatically</p>
-              <span className="option-card-link">Quick Entry</span>
-            </div>
+      <header className={`topbar ${scrolled ? 'topbar--scrolled' : ''}`}>
+        <button className="brand" onClick={() => setView('chat')}>
+          <img src="/Rail_Babu_logo.png" className="brand-logo" alt="" />
+          <span className="brand-name">Rail Babu</span>
+        </button>
+        <span className="office">PCCM · CSMT</span>
+      </header>
 
-            <div className="option-card" onClick={() => setView('manual')}>
-              <div className="option-card-icon blue">📋</div>
-              <h3>Manual Form</h3>
-              <p>Fill in each field individually with full control over the data</p>
-              <span className="option-card-link">Manual Entry</span>
-            </div>
-          </div>
+      {toast && (
+        <div key={toast.id} className="toast" role="status" onAnimationEnd={(e) => { if (e.target === e.currentTarget) setToast(null); }}>
+          <span className="toast-check" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 13l5 5L20 7" />
+            </svg>
+          </span>
+          {toast.text}
         </div>
       )}
 
-      {view === 'chat' && (
-        <div className="inner-view">
-          <div className="inner-topbar">
-            <button className="btn-back" onClick={() => setView('home')}>← Back</button>
-            <h1>AI Assist</h1>
-          </div>
-
-          <div className="card">
-            <div className="card-title">Paste your message</div>
-            <p style={{ fontSize: '14px', color: '#666', marginBottom: '12px', lineHeight: '1.5' }}>
-              With smart AI generation, simply paste your request message below and the fields will be seamlessly mapped and ready for export.
-            </p>
-            <textarea
-              className="chat-input"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Paste your booking request message here..."
-            />
-            <button className="btn-parse" onClick={parseMessageInput}>
-              Extract Details
-            </button>
-          </div>
-
-          {parsedData && (
-            <div className="preview-section">
-              <div className="preview-header">
-                <div className="preview-dot"></div>
-                <h2>Review Extracted Details</h2>
+      <main className="app-main">
+        {view === 'chat' && (
+          <>
+            <section className="hero">
+              <div className="intro">
+                <p className="greet in">{greeting}, Pravin</p>
+                <h1 className="title">
+                  {"What's the request?".split(' ').map((word, i) => (
+                    <Fragment key={word}>
+                      <span className="word"><span className={i === 2 ? 'word-accent' : ''} style={{ '--w': i }}>{word}</span></span>{' '}
+                    </Fragment>
+                  ))}
+                </h1>
               </div>
-              <p className="preview-note">Edit any field if needed, then confirm to add the record.</p>
+              <TrainScene />
+            </section>
 
-              <div className="preview-grid">
-                {[
-                  { label: 'Train Number', field: 'train' },
-                  { label: 'Date', field: 'date' },
-                  { label: 'Passenger Name', field: 'name' },
-                  { label: 'PNR Number', field: 'pnr' },
-                  { label: 'No. of Berth', field: 'noOfBerth' },
-                  { label: 'Destination', field: 'destination' },
-                  { label: 'Request From', field: 'requestFrom' },
-                ].map(({ label, field }) => (
-                  <div className="preview-item" key={field}>
-                    <label>{label} <span style={{color:'#e53e3e'}}>*</span></label>
-                    <input
-                      type="text"
-                      value={parsedData[field]}
-                      className={!parsedData[field] ? 'field-error' : ''}
-                      onChange={(e) => editParsedField(field, e.target.value)}
-                    />
-                    {!parsedData[field] && <span className="field-error-label">Required</span>}
-                  </div>
-                ))}
-                <div className="preview-item">
-                  <label>Priority</label>
-                  <select value={parsedData.priority} onChange={(e) => editParsedField('priority', e.target.value)}>
-                    <option value="Important">Important</option>
-                    <option value="Urgent">Urgent</option>
-                    <option value="Normal">Normal</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="button-group">
-                <button className="btn-primary" onClick={confirmParsedData}>Confirm & Add Record</button>
-                <button className="btn-secondary" onClick={() => setParsedData(null)}>Cancel</button>
-              </div>
-            </div>
-          )}
-
-          {multipleParsed && (
-            <div className="preview-section">
-              <div className="preview-header">
-                <div className="preview-dot"></div>
-                <h2>{multipleParsed.length} Records Detected</h2>
-              </div>
-              <p className="preview-note">Review and edit each record. Click "Add All" to confirm.</p>
-
-              {multipleParsed.map((item, idx) => (
-                <div key={idx} className="multi-record-block">
-                  <div className="multi-record-label-row">
-                    <span className="multi-record-label">Record {idx + 1}</span>
+            <div className="sheet">
+              <div className={`composer-shell in ${reading ? 'is-reading' : ''}`} style={{ '--d': 2 }}>
+                <div className="composer-inner">
+                  <textarea
+                    ref={composerRef}
+                    className="composer"
+                    rows={1}
+                    value={chatInput}
+                    onChange={(e) => { setChatInput(e.target.value); setParseError(''); }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && chatInput.trim() && !reading) handleExtract();
+                    }}
+                    aria-label="Booking request message"
+                  />
+                  {!chatInput && <TypedHint />}
+                  {scanKey > 0 && <span key={scanKey} className="scan" aria-hidden="true" />}
+                  <DetectChips text={chatInput} />
+                  <div className="composer-tools">
+                    {chatInput ? (
+                      <button className="tool" onClick={() => { setChatInput(''); setParseError(''); composerRef.current?.focus(); }}>
+                        <CloseIcon /> Clear
+                      </button>
+                    ) : (
+                      <button className="tool tool--paste" onClick={pasteFromClipboard}>
+                        <ClipboardIcon /> Paste
+                      </button>
+                    )}
+                    <button className="tool" onClick={() => setView('manual')}>
+                      <PencilIcon /> Fill manually
+                    </button>
                     <button
-                      className="btn-delete-preview"
-                      onClick={() => {
-                        const updated = multipleParsed.filter((_, i) => i !== idx);
-                        updated.length === 0 ? setMultipleParsed(null) : setMultipleParsed(updated);
-                      }}
+                      className={`send ${reading ? 'is-busy' : chatInput.trim() ? 'is-ready' : ''}`}
+                      disabled={reading || !chatInput.trim()}
+                      onClick={handleExtract}
+                      aria-label={reading ? 'Reading message' : 'Extract details'}
                     >
-                      Remove
+                      {reading ? <span className="spinner" aria-hidden="true" /> : <ArrowUpIcon />}
                     </button>
                   </div>
-                  <div className="preview-grid">
-                    {[
-                      { label: 'Train Number', field: 'train' },
-                      { label: 'Date', field: 'date' },
-                      { label: 'Passenger Name', field: 'name' },
-                      { label: 'PNR Number', field: 'pnr' },
-                      { label: 'No. of Berth', field: 'noOfBerth' },
-                      { label: 'Destination', field: 'destination' },
-                      { label: 'Request From', field: 'requestFrom' },
-                    ].map(({ label, field }) => (
-                      <div className="preview-item" key={field}>
-                        <label>{label} <span style={{color:'#e53e3e'}}>*</span></label>
-                        <input
-                          type="text"
-                          value={item[field]}
-                          className={!item[field] ? 'field-error' : ''}
-                          onChange={(e) => editMultipleParsedField(idx, field, e.target.value)}
-                        />
-                        {!item[field] && <span className="field-error-label">Required</span>}
-                      </div>
-                    ))}
-                    <div className="preview-item">
-                      <label>Priority</label>
-                      <select value={item.priority} onChange={(e) => editMultipleParsedField(idx, 'priority', e.target.value)}>
-                        <option value="Important">Important</option>
-                        <option value="Urgent">Urgent</option>
-                        <option value="Normal">Normal</option>
-                      </select>
+                </div>
+              </div>
+
+              {parseError && <p key={printKey} className="parse-err" role="alert">{parseError}</p>}
+
+              {readSource === 'rules' && (parsedData || multipleParsed) && (
+                <p className="parse-note" role="status">AI reader is unavailable, so the basic reader was used. Please check every field.</p>
+              )}
+
+              {parsedData && (
+                <div className={`ticket ticket--print ${leaving ? 'ticket--leaving' : ''}`} key={printKey} ref={previewRef}>
+                  {renderTicket(parsedData, editParsedField, 'Check details', null, (
+                    <div className="form-actions">
+                      <button className="btn-primary" onClick={() => leaveThen(confirmParsedData)}>Confirm &amp; add</button>
+                      <button className="btn-ghost" onClick={() => setParsedData(null)}>Cancel</button>
                     </div>
+                  ))}
+                </div>
+              )}
+
+              {multipleParsed && (
+                <div className="multi" key={printKey} ref={previewRef}>
+                  <div className="multi-head">
+                    <h2>{multipleParsed.length} records detected</h2>
+                    <p>Check each ticket, then add them all.</p>
+                  </div>
+
+                  {multipleParsed.map((item, idx) => (
+                    <div key={idx} className={`ticket ticket--print ${leaving ? 'ticket--leaving' : ''}`} style={{ '--t': idx }}>
+                      {renderTicket(
+                        item,
+                        (field, value) => editMultipleParsedField(idx, field, value),
+                        `Record ${idx + 1}`,
+                        <button
+                          className="pass-remove"
+                          onClick={() => {
+                            const updated = multipleParsed.filter((_, i) => i !== idx);
+                            updated.length === 0 ? setMultipleParsed(null) : setMultipleParsed(updated);
+                          }}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  ))}
+
+                  <div className="form-actions">
+                    <button className="btn-primary" onClick={() => leaveThen(confirmAllParsed)}>Add all {multipleParsed.length} records</button>
+                    <button className="btn-ghost btn-ghost--page" onClick={() => setMultipleParsed(null)}>Cancel</button>
                   </div>
                 </div>
-              ))}
+              )}
 
-              <div className="button-group" style={{ marginTop: '20px' }}>
-                <button className="btn-primary" onClick={confirmAllParsed}>Add All {multipleParsed.length} Records</button>
-                <button className="btn-secondary" onClick={() => setMultipleParsed(null)}>Cancel</button>
+              <div className="stats in" style={{ '--d': 4 }}>
+                <div className="stat stat--saffron"><b key={records.length}>{records.length}</b><span>Records</span></div>
+                <div className="stat stat--white"><b key={urgentCount}>{urgentCount}</b><span>Urgent</span></div>
+                <div className="stat stat--green"><b key={trainCount}>{trainCount}</b><span>Trains</span></div>
               </div>
+
+              {records.length > 0 ? RecordsSection() : (
+                <p className="stats-note in" style={{ '--d': 5 }}>Your records will line up here, ready for Excel and PDF.</p>
+              )}
             </div>
-          )}
+          </>
+        )}
 
-          {records.length > 0 && (
-            <div className="records-section" style={{ marginTop: '24px' }}>
-              <div className="records-header">
-                <h2>Records</h2>
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                  <span className="records-count">{records.length}</span>
-                  <button className="btn-clear-all" onClick={() => { if (window.confirm('Clear all records?')) setRecords([]); }}>Clear All</button>
-                </div>
+        {view === 'manual' && (
+          <div className="sheet sheet--slide">
+            <section className="intro intro--row">
+              <button className="btn-back" onClick={() => setView('chat')} aria-label="Back to AI Assist">←</button>
+              <div>
+                <h1 className="title title--sm">Manual entry</h1>
+                <p className="greet">Fill in each ticket detail yourself.</p>
               </div>
-              <div className="records-list">
-                {records.map((record, idx) => (
-                  <div key={record.id} className="record-item">
-                    <div className="record-number">{idx + 1}</div>
-                    <div className="record-info">
-                      <p><strong>Train {record.train}</strong> · {record.date} · {record.destination}</p>
-                      <p>{record.name} · PNR {record.pnr} · {record.noOfBerth} · {record.requestFrom} · {record.priority}</p>
-                    </div>
-                    <button className="btn-danger" onClick={() => handleDeleteRecord(record.id)}>Remove</button>
-                  </div>
+            </section>
+
+            <div className="card">
+              <div className="cell-grid">
+                {[
+                  { label: 'Passenger Name', name: 'name', placeholder: 'PRAMEELA RANI+1', wide: true },
+                  { label: 'Train Number', name: 'train', placeholder: '18520', mono: true },
+                  { label: 'PNR Number', name: 'pnr', placeholder: '8246890298', mono: true },
+                  { label: 'No. of Berth', name: 'noOfBerth', placeholder: '2AC-2' },
+                  { label: 'Destination', name: 'destination', placeholder: 'LTT-RJY' },
+                  { label: 'Request From', name: 'requestFrom', placeholder: 'Secretary CR', wide: true },
+                ].map(({ label, name, placeholder, wide, mono }) => (
+                  <label className={`cell ${wide ? 'cell--wide' : ''}`} key={name}>
+                    <span className="cell-label">{label}</span>
+                    <input
+                      type="text"
+                      name={name}
+                      className={mono ? 'mono' : ''}
+                      value={formData[name]}
+                      onChange={handleInputChange}
+                      placeholder={placeholder}
+                    />
+                  </label>
                 ))}
+                <label className="cell cell--wide">
+                  <span className="cell-label">Date</span>
+                  <input type="date" name="date" value={formData.date} onChange={handleInputChange} />
+                </label>
               </div>
-              <div className="generate-bar">
-                <button className="btn-excel" onClick={generateExcel}>Download Excel</button>
-                <button className="btn-pdf" onClick={generatePDF}>Download PDF</button>
+              <PrioritySelect
+                value={formData.priority}
+                onChange={(value) => setFormData(prev => ({ ...prev, priority: value }))}
+              />
+              <div className="form-actions">
+                <button className="btn-primary" onClick={handleAddRecord}>Add record</button>
+                <button className="btn-ghost" onClick={handleClearForm}>Clear</button>
               </div>
             </div>
-          )}
-        </div>
-      )}
 
-      {view === 'manual' && (
-        <div className="inner-view">
-          <div className="inner-topbar">
-            <button className="btn-back" onClick={() => setView('home')}>← Back</button>
-            <h1>Manual Entry</h1>
+            {records.length > 0 && RecordsSection()}
           </div>
+        )}
+      </main>
 
-          <div className="card">
-            <div className="card-title">Ticket Details</div>
-            <div className="form-grid">
-              {[
-                { label: 'Train Number', name: 'train', placeholder: 'e.g. 18520' },
-                { label: 'Passenger Name', name: 'name', placeholder: 'e.g. PRAMEELA RANI+1' },
-                { label: 'PNR Number', name: 'pnr', placeholder: 'e.g. 8246890298' },
-                { label: 'No. of Berth', name: 'noOfBerth', placeholder: 'e.g. 2AC-2' },
-                { label: 'Destination', name: 'destination', placeholder: 'e.g. LTT-RJY' },
-                { label: 'Request From', name: 'requestFrom', placeholder: 'e.g. Secretary CR' },
-              ].map(({ label, name, placeholder }) => (
-                <div className="form-group" key={name}>
-                  <label>{label}</label>
-                  <input
-                    type="text"
-                    name={name}
-                    value={formData[name]}
-                    onChange={handleInputChange}
-                    placeholder={placeholder}
-                  />
-                </div>
-              ))}
-              <div className="form-group">
-                <label>Date</label>
-                <input type="date" name="date" value={formData.date} onChange={handleInputChange} />
-              </div>
-              <div className="form-group">
-                <label>Priority</label>
-                <select name="priority" value={formData.priority} onChange={handleInputChange}>
-                  <option value="">Select Priority</option>
-                  <option value="Important">Important</option>
-                  <option value="Urgent">Urgent</option>
-                  <option value="Normal">Normal</option>
-                </select>
-              </div>
+      {records.length > 0 && (
+        <div className="action-bar">
+          <div className="action-bar-inner">
+            <div className="action-meta">
+              <span key={records.length} className="action-count">{records.length}</span>
+              <span className="action-label">record{records.length > 1 ? 's' : ''}</span>
             </div>
-            <div className="button-group">
-              <button className="btn-primary" onClick={handleAddRecord}>Add Record</button>
-              <button className="btn-secondary" onClick={handleClearForm}>Clear</button>
+            <div className="action-btns">
+              <button className="btn-excel" onClick={generateExcel}>Excel</button>
+              <button className="btn-pdf" onClick={generatePDF}>PDF</button>
             </div>
           </div>
-
-          {records.length > 0 && (
-            <div className="records-section" style={{ marginTop: '24px' }}>
-              <div className="records-header">
-                <h2>Records</h2>
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                  <span className="records-count">{records.length}</span>
-                  <button className="btn-clear-all" onClick={() => { if (window.confirm('Clear all records?')) setRecords([]); }}>Clear All</button>
-                </div>
-              </div>
-              <div className="records-list">
-                {records.map((record, idx) => (
-                  <div key={record.id} className="record-item">
-                    <div className="record-number">{idx + 1}</div>
-                    <div className="record-info">
-                      <p><strong>Train {record.train}</strong> · {record.date} · {record.destination}</p>
-                      <p>{record.name} · PNR {record.pnr} · {record.noOfBerth} · {record.requestFrom} · {record.priority}</p>
-                    </div>
-                    <button className="btn-danger" onClick={() => handleDeleteRecord(record.id)}>Remove</button>
-                  </div>
-                ))}
-              </div>
-              <div className="generate-bar">
-                <button className="btn-excel" onClick={generateExcel}>Download Excel</button>
-                <button className="btn-pdf" onClick={generatePDF}>Download PDF</button>
-              </div>
-            </div>
-          )}
         </div>
       )}
     </div>
