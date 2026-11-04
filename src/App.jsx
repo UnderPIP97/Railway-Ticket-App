@@ -5,6 +5,7 @@ import 'jspdf-autotable';
 import TrainScene from './Scene.jsx';
 import { DetectChips, TypedHint } from './ComposerParts.jsx';
 import { extractRecords } from './extract.js';
+import { TRAVEL_CLASSES, berthLabel } from './classes.js';
 
 const PRIORITIES = ['Important', 'Urgent', 'Normal'];
 
@@ -75,7 +76,33 @@ function PrioritySelect({ value, onChange }) {
             type="button"
             className={option === 'Urgent' ? 'is-urgent' : ''}
             aria-pressed={value === option}
-            onClick={() => onChange(option)}
+            onClick={() => onChange(value === option ? '' : option)}
+          >
+            {option}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ClassSelect({ value, onChange, flag, required }) {
+  const missing = required && !value;
+  return (
+    <>
+      <span className="segment-label">
+        Class
+        {missing && <em>Required</em>}
+        {value && flag && <em className="segment-warn">{flag}</em>}
+      </span>
+      <div className={`class-grid ${missing ? 'class-grid--missing' : ''} ${value && flag ? 'class-grid--check' : ''}`} role="group" aria-label="Class">
+        {TRAVEL_CLASSES.map((option) => (
+          <button
+            key={option}
+            type="button"
+            className="class-option"
+            aria-pressed={value === option}
+            onClick={() => onChange(value === option ? '' : option)}
           >
             {option}
           </button>
@@ -92,6 +119,7 @@ function App() {
     date: '',
     name: '',
     pnr: '',
+    travelClass: '',
     noOfBerth: '',
     destination: '',
     requestFrom: '',
@@ -108,6 +136,7 @@ function App() {
   const [reading, setReading] = useState(false);
   const [readSource, setReadSource] = useState('ai'); // 'ai', or 'rules' when the AI reader was unavailable
   const [leaving, setLeaving] = useState(false);
+  const [leavingRow, setLeavingRow] = useState(null); // the one ticket being added on its own
   const [removingIds, setRemovingIds] = useState([]);
   const [toast, setToast] = useState(null);
   const [scrolled, setScrolled] = useState(false);
@@ -155,7 +184,7 @@ function App() {
     setPrintKey(k => k + 1);
     setReadSource(source);
     setParsedData(results.length === 1 ? results[0] : null);
-    setMultipleParsed(results.length > 1 ? results : null);
+    setMultipleParsed(results.length > 1 ? results.map((record, index) => ({ ...record, rowId: index })) : null);
     if (results.length === 0) {
       setParseError('Could not find a ticket request in this message. Please check it, or fill it in manually.');
     }
@@ -200,8 +229,8 @@ function App() {
   const handleAddRecord = () => {
     // Validate required fields
     if (!formData.train || !formData.date || !formData.name || !formData.pnr ||
-        !formData.noOfBerth || !formData.destination || !formData.requestFrom || !formData.priority) {
-      alert('Please fill all fields');
+        !formData.travelClass || !formData.noOfBerth || !formData.destination) {
+      alert('Please fill all required fields. Only Request From and Priority can be left blank.');
       return;
     }
 
@@ -214,6 +243,7 @@ function App() {
       date: '',
       name: '',
       pnr: '',
+      travelClass: '',
       noOfBerth: '',
       destination: '',
       requestFrom: '',
@@ -237,6 +267,7 @@ function App() {
       date: '',
       name: '',
       pnr: '',
+      travelClass: '',
       noOfBerth: '',
       destination: '',
       requestFrom: '',
@@ -270,6 +301,30 @@ function App() {
     flags: { ...item.flags, [field]: undefined },
   });
 
+  // Adds one ticket and leaves the others on screen, so the view stays where it is
+  const addOneParsed = (rowId) => {
+    const add = () => {
+      const remaining = multipleParsed.filter((item) => item.rowId !== rowId);
+      const added = multipleParsed.find((item) => item.rowId === rowId);
+      setRecords(prev => [...prev, { ...added, id: Date.now() + Math.random() }]);
+      setToast({ id: Date.now(), text: 'Record added' });
+      setLeavingRow(null);
+      if (remaining.length === 0) {
+        setMultipleParsed(null);
+        setChatInput('');
+        window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      } else {
+        setMultipleParsed(remaining);
+      }
+    };
+    if (prefersReducedMotion()) {
+      add();
+      return;
+    }
+    setLeavingRow(rowId);
+    setTimeout(add, 520);
+  };
+
   const editMultipleParsedField = (index, field, value) => {
     setMultipleParsed(prev => prev.map((item, i) => i === index ? withEdit(item, field, value) : item));
   };
@@ -278,12 +333,20 @@ function App() {
     setParsedData(prev => withEdit(prev, field, value));
   };
 
-  const MANDATORY_FIELDS = ['train', 'date', 'name', 'pnr', 'noOfBerth', 'destination', 'requestFrom'];
+  const MANDATORY_FIELDS = {
+    train: 'Train Number',
+    date: 'Date',
+    name: 'Passenger Name',
+    pnr: 'PNR Number',
+    travelClass: 'Class',
+    noOfBerth: 'No. of Berth',
+    destination: 'Destination',
+  };
 
   const validateRecords = (recordsList) => {
     const errors = [];
     recordsList.forEach((record, idx) => {
-      const missing = MANDATORY_FIELDS.filter(f => !record[f] || record[f].trim() === '');
+      const missing = Object.keys(MANDATORY_FIELDS).filter(f => !record[f] || record[f].trim() === '').map(f => MANDATORY_FIELDS[f]);
       if (missing.length > 0) {
         errors.push(`Record ${idx + 1} (${record.name || 'Unnamed'}): Missing ${missing.join(', ')}`);
       }
@@ -325,7 +388,7 @@ function App() {
         record.date,
         record.name,
         record.pnr,
-        record.noOfBerth,
+        berthLabel(record),
         record.destination,
         record.requestFrom,
         record.priority
@@ -451,7 +514,7 @@ function App() {
       r.date,
       r.name,
       r.pnr,
-      r.noOfBerth,
+      berthLabel(r),
       r.destination,
       r.requestFrom,
       r.priority
@@ -554,9 +617,10 @@ function App() {
     { label: 'Train Number', field: 'train', mono: true },
     { label: 'Date', field: 'date', mono: true },
     { label: 'PNR Number', field: 'pnr', mono: true },
+    { label: 'Class', field: 'travelClass', picker: true },
     { label: 'No. of Berth', field: 'noOfBerth' },
     { label: 'Destination', field: 'destination' },
-    { label: 'Request From', field: 'requestFrom' },
+    { label: 'Request From', field: 'requestFrom', optional: true },
   ];
 
   const urgentCount = records.filter((record) => record.priority === 'Urgent').length;
@@ -567,7 +631,7 @@ function App() {
 
   const renderTicket = (item, onEdit, kicker, action, children) => {
     const found = PREVIEW_FIELDS.filter(({ field }) => item[field]).length;
-    const missing = PREVIEW_FIELDS.length - found;
+    const missing = PREVIEW_FIELDS.filter(({ field, optional }) => !optional && !item[field]).length;
     const toCheck = PREVIEW_FIELDS.filter(({ field }) => item.flags?.[field]).length;
     const summary = missing > 0 ? `${missing} missing` : toCheck > 0 ? `${toCheck} to check` : `All ${found} found`;
     return (
@@ -590,13 +654,13 @@ function App() {
         <div className="ticket-body">
           <div className="perf" aria-hidden="true" />
           <div className="cell-grid">
-            {PREVIEW_FIELDS.map(({ label, field, wide, mono }, i) => (
+            {PREVIEW_FIELDS.filter(({ picker }) => !picker).map(({ label, field, wide, mono, optional }, i) => (
               <label
                 key={field}
-                className={`cell ${wide ? 'cell--wide' : ''} ${!item[field] ? 'cell--missing' : item.flags?.[field] ? 'cell--check' : ''}`}
+                className={`cell ${wide ? 'cell--wide' : ''} ${!item[field] && !optional ? 'cell--missing' : item.flags?.[field] ? 'cell--check' : ''}`}
                 style={{ '--i': i }}
               >
-                <span className="cell-label">{label}{!item[field] && <em>Required</em>}</span>
+                <span className="cell-label">{label}{!item[field] && !optional && <em>Required</em>}</span>
                 <input
                   type="text"
                   className={mono ? 'mono' : ''}
@@ -607,6 +671,7 @@ function App() {
               </label>
             ))}
           </div>
+          <ClassSelect required value={item.travelClass} flag={item.flags?.travelClass} onChange={(value) => onEdit('travelClass', value)} />
           <PrioritySelect value={item.priority} onChange={(value) => onEdit('priority', value)} />
           {children}
         </div>
@@ -630,11 +695,11 @@ function App() {
               <span className="stub-num">{idx + 1}</span>
               <div className="stub-body">
                 <p className="stub-route">{from} <i>→</i> {to}<span className="stub-train">{record.train}</span></p>
-                <p className="stub-name">{record.name} · {record.noOfBerth}</p>
+                <p className="stub-name">{record.name} · {berthLabel(record)}</p>
                 <p className="stub-meta">PNR {record.pnr} · {record.date}</p>
                 <div className="rec-tags">
                   {record.requestFrom && <span className="tag">{record.requestFrom}</span>}
-                  <span className={`tag ${record.priority === 'Urgent' ? 'tag--urgent' : ''}`}>{record.priority}</span>
+                  {record.priority && <span className={`tag ${record.priority === 'Urgent' ? 'tag--urgent' : ''}`}>{record.priority}</span>}
                 </div>
               </div>
               <button className="stub-del" onClick={() => handleDeleteRecord(record.id)} aria-label={`Remove record ${idx + 1}`}>✕</button>
@@ -747,12 +812,12 @@ function App() {
               {multipleParsed && (
                 <div className="multi" key={printKey} ref={previewRef}>
                   <div className="multi-head">
-                    <h2>{multipleParsed.length} records detected</h2>
-                    <p>Check each ticket, then add them all.</p>
+                    <h2>{multipleParsed.length} record{multipleParsed.length > 1 ? 's' : ''} to add</h2>
+                    <p>{multipleParsed.length > 1 ? 'Add them one at a time, or all together.' : 'Check this last ticket, then add it.'}</p>
                   </div>
 
                   {multipleParsed.map((item, idx) => (
-                    <div key={idx} className={`ticket ticket--print ${leaving ? 'ticket--leaving' : ''}`} style={{ '--t': idx }}>
+                    <div key={item.rowId} className={`ticket ticket--print ${leaving || leavingRow === item.rowId ? 'ticket--leaving' : ''}`} style={{ '--t': idx }}>
                       {renderTicket(
                         item,
                         (field, value) => editMultipleParsedField(idx, field, value),
@@ -765,13 +830,20 @@ function App() {
                           }}
                         >
                           Remove
-                        </button>
+                        </button>,
+                        <div className="form-actions">
+                          <button className="btn-add-one" onClick={() => addOneParsed(item.rowId)} disabled={leavingRow !== null}>
+                            Add this record
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))}
 
                   <div className="form-actions">
-                    <button className="btn-primary" onClick={() => leaveThen(confirmAllParsed)}>Add all {multipleParsed.length} records</button>
+                    {multipleParsed.length > 1 && (
+                      <button className="btn-primary" onClick={() => leaveThen(confirmAllParsed)}>Add all {multipleParsed.length} records</button>
+                    )}
                     <button className="btn-ghost btn-ghost--page" onClick={() => setMultipleParsed(null)}>Cancel</button>
                   </div>
                 </div>
@@ -806,7 +878,7 @@ function App() {
                   { label: 'Passenger Name', name: 'name', placeholder: 'PRAMEELA RANI+1', wide: true },
                   { label: 'Train Number', name: 'train', placeholder: '18520', mono: true },
                   { label: 'PNR Number', name: 'pnr', placeholder: '8246890298', mono: true },
-                  { label: 'No. of Berth', name: 'noOfBerth', placeholder: '2AC-2' },
+                  { label: 'No. of Berth', name: 'noOfBerth', placeholder: '2' },
                   { label: 'Destination', name: 'destination', placeholder: 'LTT-RJY' },
                   { label: 'Request From', name: 'requestFrom', placeholder: 'Secretary CR', wide: true },
                 ].map(({ label, name, placeholder, wide, mono }) => (
@@ -827,6 +899,10 @@ function App() {
                   <input type="date" name="date" value={formData.date} onChange={handleInputChange} />
                 </label>
               </div>
+              <ClassSelect
+                value={formData.travelClass}
+                onChange={(value) => setFormData(prev => ({ ...prev, travelClass: value }))}
+              />
               <PrioritySelect
                 value={formData.priority}
                 onChange={(value) => setFormData(prev => ({ ...prev, priority: value }))}

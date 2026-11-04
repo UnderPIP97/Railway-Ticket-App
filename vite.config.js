@@ -23,8 +23,12 @@ const devApi = () => ({
 
 export default defineConfig(({ mode }) => {
   // Loaded for the server only. Without a VITE_ prefix these never reach the browser.
-  const env = loadEnv(mode, process.cwd(), 'GROQ_')
-  Object.assign(process.env, env)
+  // This config re-runs in the same process on restart, and loadEnv prefers values
+  // already in process.env, so clear the old ones to pick up edits to .env.local.
+  Object.keys(process.env)
+    .filter((key) => key.startsWith('GROQ_'))
+    .forEach((key) => delete process.env[key])
+  Object.assign(process.env, loadEnv(mode, process.cwd(), 'GROQ_'))
 
   return {
     plugins: [react(), devApi()],

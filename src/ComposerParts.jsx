@@ -45,6 +45,7 @@ const FIELDS = [
   { label: 'Train', field: 'train' },
   { label: 'Date', field: 'date' },
   { label: 'Name', field: 'name' },
+  { label: 'Class', field: 'travelClass' },
   { label: 'Berth', field: 'noOfBerth' },
   { label: 'Route', field: 'destination' },
   { label: 'From', field: 'requestFrom' },

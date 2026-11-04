@@ -22,6 +22,11 @@ test('labelled phone numbers are removed, and a bare PNR is kept', () => {
   });
 });
 
+test('removes a number labelled Mo no, with or without +91', () => {
+  assert.equal(stripContactNumbers('Mo no 9123456780'), 'Mo no [number removed]');
+  assert.equal(stripContactNumbers('Mo no +91 9123456780'), 'Mo no [number removed]');
+});
+
 test('removing a phone number leaves the next line alone', () => {
   assert.equal(stripContactNumbers('Mob 9876543210\n12137\n8412345678'), 'Mob [number removed]\n12137\n8412345678');
 });
@@ -46,6 +51,30 @@ test('sends a strict schema, the date, and no phone numbers', async () => {
 
   assert.match(sent.body.messages[0].content, /2026-11-04/);
   assert.ok(!sent.body.messages[1].content.includes('9876543210'));
+});
+
+test('several pasted messages are marked for Groq, and senders dropped', async () => {
+  let content;
+  const fetchImpl = async (url, options) => {
+    content = JSON.parse(options.body).messages[1].content;
+    return okResponse([]);
+  };
+  const text = '[04/11, 10:30] Ramesh Office: PNR 8412345671\nName Asha\n[04/11, 10:31] Ramesh Office: PNR 8412345672\nName Bina';
+  await extractRecords(text, { apiKey: 'k', today: '2026-11-04', fetchImpl });
+  assert.match(content, /=== MESSAGE 1 ===\nPNR 8412345671/);
+  assert.match(content, /=== MESSAGE 2 ===\nPNR 8412345672/);
+  assert.ok(!content.includes('Ramesh'));
+});
+
+test('one message is sent without markers, and the reply cap is raised', async () => {
+  let body;
+  const fetchImpl = async (url, options) => {
+    body = JSON.parse(options.body);
+    return okResponse([]);
+  };
+  await extractRecords('PNR 8412345671\nName Asha', { apiKey: 'k', today: '2026-11-04', fetchImpl });
+  assert.equal(body.messages[1].content, 'PNR 8412345671\nName Asha');
+  assert.ok(body.max_completion_tokens > 1024);
 });
 
 test('a failed Groq call throws with its status', async () => {

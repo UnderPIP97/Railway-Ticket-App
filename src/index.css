@@ -957,6 +957,24 @@ button { font-family: inherit; }
   color: var(--on-page-2);
 }
 
+/* Adds one ticket from a paste of several. Quieter than "Add all", which stays the main action */
+.btn-add-one {
+  flex: 1;
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.14s var(--ease-out);
+}
+
+.btn-add-one:hover:not(:disabled) { background: #ffe6cc; }
+.btn-add-one:active:not(:disabled) { transform: scale(0.98); }
+.btn-add-one:disabled { opacity: 0.6; cursor: progress; }
+
 /* ─── CELLS ─────────────────────────────────────────────── */
 .cell-grid {
   display: grid;
@@ -1033,9 +1051,55 @@ button { font-family: inherit; }
   color: #9a5200;
 }
 
+.segment-label em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.segment-label em.segment-warn { color: #9a5200; }
+
+/* Class: one tap to pick, four across on phones and all eight on wider screens */
+.class-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-sunk);
+  border-radius: var(--radius-control);
+}
+
+.class-grid--missing { background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger-line); }
+.class-grid--check { background: #fff6e5; box-shadow: inset 0 0 0 1px #f2c063; }
+
+.class-option {
+  min-height: 42px;
+  font-family: var(--data);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: transparent;
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.18s var(--ease-spring);
+}
+
+.class-option:hover { background: var(--surface-hover); }
+.class-option:active { transform: scale(0.94); }
+
+.class-option[aria-pressed='true'] {
+  font-weight: 600;
+  color: #fff;
+  background: var(--navy);
+  animation: chip-on 0.36s var(--ease-spring);
+}
+
 /* Priority: thumb slides between options */
 .segment-label {
-  display: block;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
   margin: var(--space-3) var(--space-1) 6px;
   font-size: 12px;
   font-weight: 500;
@@ -1525,6 +1589,7 @@ button { font-family: inherit; }
 
 /* ─── RESPONSIVE ────────────────────────────────────────── */
 @media (min-width: 640px) {
+  .class-grid { grid-template-columns: repeat(8, 1fr); }
   .topbar { padding-left: var(--space-6); padding-right: var(--space-6); }
   .intro { padding-top: 40px; }
   .composer { min-height: 124px; }

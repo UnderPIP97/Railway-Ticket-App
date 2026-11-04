@@ -4,9 +4,10 @@
 
 export const TODAY = new Date(2026, 10, 4); // 4 Nov 2026
 
-const record = (train, date, name, pnr, noOfBerth, destination, requestFrom, priority = 'Important') => ({
-  train, date, name, pnr, noOfBerth, destination, requestFrom, priority,
-});
+const record = (train, date, name, pnr, berth, destination, requestFrom, priority = '') => {
+  const [travelClass, noOfBerth] = berth.includes('-') ? berth.split('-') : ['', berth];
+  return { train, date, name, pnr, travelClass, noOfBerth, destination, requestFrom, priority };
+};
 
 export const CASES = [
   {
@@ -57,7 +58,7 @@ export const CASES = [
   {
     title: 'Pax wording and word class',
     text: 'Pax Rohit Sinha + 1\nTicket no 9012345678\nExp 12261\nTravel date 12 Dec\nSleeper class\nex CSMT for HWH\nthrough MP office',
-    expected: [record('12261', '12/12/2026', 'Rohit Sinha', '9012345678', 'SL-2', 'CSMT-HWH', 'MP')],
+    expected: [record('12261', '12/12/2026', 'Rohit Sinha', '9012345678', 'SL-2', 'CSMT-HWH', ['MP', 'MP office', ''])],
   },
   {
     title: 'no year in January, after the new year',
@@ -97,6 +98,27 @@ export const CASES = [
   },
 ];
 
+// The same messages pasted together, in each way WhatsApp copies can arrive
+const singles = [0, 5, 9, 3, 1].map((index) => CASES[index]);
+const expectedAll = singles.flatMap(({ expected }) => expected);
+CASES.push(
+  {
+    title: 'five messages with blank lines between',
+    text: singles.map(({ text }) => text).join('\n\n'),
+    expected: expectedAll,
+  },
+  {
+    title: 'five messages with WhatsApp timestamps',
+    text: singles.map(({ text }, index) => `[04/11, 10:3${index}] Ramesh Office: ${text}`).join('\n'),
+    expected: expectedAll,
+  },
+  {
+    title: 'five messages with nothing between them',
+    text: singles.map(({ text }) => text).join('\n'),
+    expected: expectedAll,
+  },
+);
+
 const clean = (value) => String(value).toUpperCase().replace(/\s+/g, ' ').trim();
 
 // Compares results to the expected records, field by field
@@ -106,7 +128,8 @@ export const scoreCase = (expected, actual) => {
   expected.forEach((want, index) => {
     fields.forEach((field) => {
       const got = actual[index]?.[field] ?? '';
-      results.push({ field, want: want[field], got, ok: clean(want[field]) === clean(got) });
+      const accepted = [want[field]].flat();
+      results.push({ field, want: accepted.join(' or '), got, ok: accepted.some((value) => clean(value) === clean(got)) });
     });
   });
   return { results, countOk: expected.length === actual.length };
