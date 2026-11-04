@@ -94,6 +94,13 @@ test('falls back to the rules when the network fails', async () => {
   assert.equal(source, 'rules');
 });
 
+test('a route written with "to" reads the same as one with a dash', async () => {
+  aiReplies([{ ...FULL, destination: 'Dadar To Madgaon' }]);
+  const { records } = await extractRecords('PNR 6523419870\nTrain 12951\n(Dadar To Madgaon)\nName Kavita Joshi');
+  assert.equal(records[0].destination, 'Dadar-Madgaon');
+  assert.equal(records[0].flags.destination, undefined);
+});
+
 test('a message with no request gives no records', async () => {
   aiReplies([]);
   const { records, source } = await extractRecords('Good morning sir, please see the note.');

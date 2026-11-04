@@ -12,6 +12,7 @@ const GAP_FILL_FIELDS = ['pnr', 'train', 'date', 'travelClass', 'noOfBerth', 'de
 
 const cleanRecord = (raw) => ({
   ...Object.fromEntries(FIELDS.map((field) => [field, String(raw?.[field] ?? '').trim()])),
+  destination: String(raw?.destination ?? '').trim().replace(/\s+to\s+/i, '-'),
   travelClass: normalizeClass(String(raw?.travelClass ?? '')),
   priority: PRIORITIES.includes(raw?.priority) ? raw.priority : '',
 });

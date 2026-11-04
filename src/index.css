@@ -975,6 +975,54 @@ button { font-family: inherit; }
 .btn-add-one:active:not(:disabled) { transform: scale(0.98); }
 .btn-add-one:disabled { opacity: 0.6; cursor: progress; }
 
+/* Asks an outside service about this PNR, so it is a quiet choice and not part of the form */
+.pnr-lookup { margin: var(--space-1) 0 var(--space-3); }
+
+.pnr-fetch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--navy);
+  background: transparent;
+  border: 1.5px solid var(--navy);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.14s var(--ease-out);
+}
+
+.pnr-fetch:hover:not(:disabled) { background: var(--surface-sunk); }
+.pnr-fetch:active:not(:disabled) { transform: scale(0.98); }
+.pnr-fetch:disabled { opacity: 0.55; cursor: not-allowed; }
+.pnr-fetch .spinner { width: 14px; height: 14px; border-width: 2px; }
+
+.pnr-status {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--navy);
+}
+
+.pnr-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.pnr-error {
+  margin-top: var(--space-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--danger);
+}
+
+.pnr-error a { color: var(--navy); font-weight: 600; white-space: nowrap; }
+
 /* ─── CELLS ─────────────────────────────────────────────── */
 .cell-grid {
   display: grid;

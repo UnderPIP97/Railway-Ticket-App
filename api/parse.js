@@ -1,26 +1,7 @@
-import { extractRecords, GroqError } from './_groq.js';
+import { extractWithBackup, GroqError } from './_groq.js';
+import { isSameOrigin, send } from './_http.js';
 
 const MAX_LENGTH = 20000;
-
-const send = (res, status, body) => {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify(body));
-};
-
-// Only the app's own pages may call this, so others can't use up the free quota.
-// A browser always sends Origin on a POST.
-const isSameOrigin = (req) => {
-  const { origin } = req.headers;
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
-  if (!origin || !host) return false;
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-};
 
 // Message text is passenger data, so it is never logged
 export default async function handler(req, res) {
@@ -37,7 +18,7 @@ export default async function handler(req, res) {
   const todayIso = /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : new Date().toISOString().slice(0, 10);
 
   try {
-    const records = await extractRecords(text, {
+    const records = await extractWithBackup(text, {
       apiKey,
       today: todayIso,
       model: process.env.GROQ_MODEL || undefined,

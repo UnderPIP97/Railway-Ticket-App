@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractRecords, GroqError, stripContactNumbers } from '../api/_groq.js';
+import { extractRecords, extractWithBackup, GroqError, stripContactNumbers } from '../api/_groq.js';
 import handler from '../api/parse.js';
 
 const RECORD = {
@@ -83,6 +83,82 @@ test('a failed Groq call throws with its status', async () => {
     extractRecords('x', { apiKey: 'k', today: '2026-11-04', fetchImpl }),
     (error) => error instanceof GroqError && error.status === 429,
   );
+});
+
+test('asks for the steadiest reading', async () => {
+  let body;
+  const fetchImpl = async (url, options) => {
+    body = JSON.parse(options.body);
+    return okResponse([]);
+  };
+  await extractRecords('x', { apiKey: 'k', today: '2026-11-04', fetchImpl });
+  assert.equal(body.temperature, 0);
+});
+
+// Replies in turn, and records which model each request asked for
+const scripted = (replies) => {
+  const models = [];
+  const fetchImpl = async (url, options) => {
+    models.push(JSON.parse(options.body).model);
+    return replies.shift();
+  };
+  return { models, fetchImpl };
+};
+const refused = (status, retryAfter = 0) => ({
+  ok: false,
+  status,
+  headers: new Headers(retryAfter ? { 'retry-after': String(retryAfter) } : {}),
+});
+const OPTIONS = { apiKey: 'k', today: '2026-11-04' };
+
+test('uses the main model when it answers', async () => {
+  const { models, fetchImpl } = scripted([okResponse([RECORD])]);
+  assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
+  assert.deepEqual(models, ['openai/gpt-oss-120b']);
+});
+
+test('moves to the backup model when the main one has used its allowance', async () => {
+  const { models, fetchImpl } = scripted([refused(429, 600), okResponse([RECORD])]);
+  assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
+  assert.deepEqual(models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+});
+
+test('moves to the backup model when the main one is down', async () => {
+  const { models, fetchImpl } = scripted([refused(500), okResponse([RECORD])]);
+  assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
+  assert.deepEqual(models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+});
+
+test('tries a model once more when a reply broke the format', async () => {
+  const { models, fetchImpl } = scripted([refused(429, 600), refused(400), okResponse([RECORD])]);
+  assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
+  assert.deepEqual(models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'openai/gpt-oss-20b']);
+});
+
+test('waits and retries when a model only needs a moment', async () => {
+  const { models, fetchImpl } = scripted([refused(429, 600), refused(429, 1), okResponse([RECORD])]);
+  assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
+  assert.deepEqual(models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'openai/gpt-oss-20b']);
+});
+
+test('gives up without a long wait when both models are out', async () => {
+  const { models, fetchImpl } = scripted([refused(429, 600), refused(429, 900)]);
+  await assert.rejects(
+    extractWithBackup('x', { ...OPTIONS, fetchImpl }),
+    (error) => error instanceof GroqError && error.status === 429,
+  );
+  assert.equal(models.length, 2);
+});
+
+test('does not call the same model twice when it is also the backup', async () => {
+  const { models, fetchImpl } = scripted([refused(500)]);
+  await assert.rejects(extractWithBackup('x', { ...OPTIONS, model: 'openai/gpt-oss-20b', fetchImpl }));
+  assert.deepEqual(models, ['openai/gpt-oss-20b']);
+});
+
+test('a timeout does not try the backup, the person is already waiting', async () => {
+  const fetchImpl = async () => { throw new DOMException('timed out', 'TimeoutError'); };
+  await assert.rejects(extractWithBackup('x', { ...OPTIONS, fetchImpl }), { name: 'TimeoutError' });
 });
 
 const call = async (req) => {

@@ -17,6 +17,29 @@ test('inferYear rolls past dates to next year', () => {
   assert.equal(inferYear(20, 10, TODAY), 2026, 'a recent date stays in this year');
 });
 
+test('rules do not take the train name as the passenger', () => {
+  assert.equal(parseBlock('PNR 1234567890\nTRAIN NAME.LTT DADAR EXP\nTRAIN NO.12137\nNAME OF PESSENGER Kavita +3').name, 'Kavita');
+  assert.equal(parseBlock('PNR 1234567890\nTrain No. 12137\nTrain Name: DADAR EXPRESS\nPax Name\n1. KAVITA JOSHI +03 WL/99').name, 'KAVITA JOSHI');
+});
+
+test('rules read a date written after a dot', () => {
+  assert.equal(parseBlock('PNR 1234567890\nDate .05/11/2026').date, '05/11/2026');
+});
+
+test('rules read the routes people actually write', () => {
+  const route = (line) => parseBlock(`PNR 1234567890\nTrain 12137\n${line}`).destination;
+  assert.equal(route('From -=CSMT to GWL'), 'CSMT-GWL');
+  assert.equal(route('From.LTT To Hazrat Nizamuddin.'), 'LTT-Hazrat Nizamuddin');
+  assert.equal(route('FROM - DADAR TERMINUS (DR) to PCOI'), 'DR-PCOI');
+  assert.equal(route('Thane (TNA)\nTo Nandgaon \n(NGN)'), 'TNA-NGN');
+  assert.equal(route('From – LTT/ KYN To : PRYJ'), 'LTT-PRYJ');
+  assert.equal(route('LTT - RJY'), 'LTT-RJY');
+});
+
+test('rules do not take a label as a station', () => {
+  assert.equal(parseBlock('PNR 1234567890\nFROM - LOKMANYA').destination, '');
+});
+
 test('rules read a short date without a year', () => {
   assert.match(parseBlock('PNR 1234567890\nTrain 12137\nDOJ 28/11').date, /^28\/11\/\d{4}$/);
 });

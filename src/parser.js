@@ -22,7 +22,7 @@ export const parseBlock = (block) => {
 
   // Date - convert various formats to DD/MM/YYYY
   let date = '';
-  const dateMatch = block.match(/(?:DOJ|Dt|Date|Journey\s+Dt|Date\s+of\s+Journey)[:\s–\-—]*(\d{1,2})[-\/.] *(\d{1,2})(?:[-\/.] *(\d{2,4})?)?/i);
+  const dateMatch = block.match(/(?:DOJ|Dt|Date|Journey\s+Dt|Date\s+of\s+Journey)[:\s.–\-—]*(\d{1,2})[-\/.] *(\d{1,2})(?:[-\/.] *(\d{2,4})?)?/i);
   if (dateMatch) {
     const day = dateMatch[1].padStart(2, '0');
     const month = dateMatch[2].padStart(2, '0');
@@ -34,7 +34,8 @@ export const parseBlock = (block) => {
 
   // Name - improved to handle more formats including mixed case
   let name = '';
-  const nameMatch = block.match(/(?:Name|Passenger)[:\s.–\-—]*([A-Za-z\s+\d]+?)(?:\s*\n|Mobile|Mob|\d{10}|Class|Regards|$)/i);
+  // "Train Name" is not a passenger, and a waitlist status after the name is not part of it
+  const nameMatch = block.match(/(?<!train\s*)\b(?:(?:Pax\s+)?Name(?:\s+of\s+(?:Passenger|Pessenger|Psgr))?|Passenger)[:\s.–\-—]*(?:\d+\.\s*)?([A-Za-z\s+\d]+?)(?:\s*\n|\s+(?:WL|RAC|RLWL|GNWL|PQWL|CNF)\b|Mobile|Mob|\d{10}|Class|Regards|$)/i);
   if (nameMatch) {
     name = nameMatch[1].trim();
   } else {
@@ -70,15 +71,22 @@ export const parseBlock = (block) => {
 
   // Destination - improved to handle "From – LTT/ KYN To : PRYJ" format
   let destination = '';
+  // A code in brackets beats the name beside it: "Thane (TNA)\nTo Nandgaon\n(NGN)"
+  const bracketed = block.match(/\(([A-Z]{2,5})\)\s*to\s+[A-Za-z ]*\s*\(([A-Z]{2,5})\)/i)
+    || block.match(/(?:From|Frm)[^\n]*?\(([A-Z]{2,5})\)\s*to\s+([A-Z]+)/i);
   // Try format: "From – LTT/ KYN To : PRYJ"
-  const destMatch1 = block.match(/(?:From|Frm)[:\s–\-—]*([A-Z\/\s]+?)\s*(?:To|TO)[:\s:–\-—]*([A-Z]+)/i);
-  if (destMatch1) {
+  const destMatch1 = block.match(/(?:From|Frm)[:\s.=–\-—]*([A-Z\/\s]+?)\s*\bTo\b[:\s:–\-—]*([A-Z]+)/i);
+  if (bracketed) {
+    destination = `${bracketed[1]}-${bracketed[2]}`;
+  } else if (destMatch1) {
     const from = destMatch1[1].trim().replace(/\s*\/\s*/g, '/').split(/[\s\/]/)[0]; // Take first station
-    const to = destMatch1[2].trim();
+    // A code stands alone. A station written in ordinary case may be two words, like Hazrat Nizamuddin
+    const toLine = block.slice(destMatch1.index + destMatch1[0].length - destMatch1[2].length).split('\n')[0];
+    const to = /^[A-Z]+$/.test(destMatch1[2]) ? destMatch1[2] : toLine.match(/^[A-Za-z ]+/)[0].trim();
     destination = `${from}-${to}`;
   } else {
-    // Try format: "LTT-RJY" or "LTT - RJY"
-    const destMatch2 = block.match(/([A-Z]{3,5})\s*[-–\-—]\s*([A-Z]{3,5})/);
+    // Try format: "LTT-RJY" or "LTT - RJY", but not a label like "FROM - LOKMANYA"
+    const destMatch2 = block.match(/\b(?!FROM|FRM|NAME|DATE|CLASS|TRAIN|BERTH)([A-Z]{3,5})\s*[-–\-—]\s*([A-Z]{3,5})\b/);
     if (destMatch2) {
       destination = `${destMatch2[1]}-${destMatch2[2]}`;
     }

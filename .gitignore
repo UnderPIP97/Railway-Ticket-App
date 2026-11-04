@@ -30,3 +30,6 @@ dist-ssr
 
 # Real passenger messages, never commit these (the repo is public)
 test/*.local.*
+
+# Personal Claude Code settings
+.claude/settings.local.json

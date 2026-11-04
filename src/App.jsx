@@ -6,6 +6,7 @@ import TrainScene from './Scene.jsx';
 import { DetectChips, TypedHint } from './ComposerParts.jsx';
 import { extractRecords } from './extract.js';
 import { TRAVEL_CLASSES, berthLabel } from './classes.js';
+import { applyPnrDetails, confirmTktUrl, fetchPnrDetails, isValidPnr, pnrErrorMessage, pnrStatusLine } from './pnr.js';
 
 const PRIORITIES = ['Important', 'Urgent', 'Normal'];
 
@@ -109,6 +110,35 @@ function ClassSelect({ value, onChange, flag, required }) {
         ))}
       </div>
     </>
+  );
+}
+
+// Runs only when tapped, since each lookup sends the PNR to an outside service
+function PnrLookup({ pnr, lookup, onFetch }) {
+  if (lookup?.state === 'done') {
+    return (
+      <div className="pnr-lookup" role="status">
+        {lookup.status && <p className="pnr-status">{lookup.status}</p>}
+        <p className="pnr-note">From an unofficial source, so please check it.</p>
+      </div>
+    );
+  }
+
+  const loading = lookup?.state === 'loading';
+  return (
+    <div className="pnr-lookup">
+      <button type="button" className="pnr-fetch" disabled={loading || !isValidPnr(pnr)} onClick={onFetch}>
+        {loading && <span className="spinner" aria-hidden="true" />}
+        {loading ? 'Fetching details' : lookup?.state === 'error' ? 'Try again' : 'Fetch details from PNR'}
+      </button>
+      {!isValidPnr(pnr) && <p className="pnr-note">Needs a 10-digit PNR.</p>}
+      {lookup?.state === 'error' && (
+        <p className="pnr-error" role="alert">
+          {lookup.message}{' '}
+          <a href={confirmTktUrl(pnr)} target="_blank" rel="noopener noreferrer">Check on ConfirmTkt</a>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -294,12 +324,30 @@ function App() {
     }
   };
 
-  // Editing a field means someone has looked at it, so its warning goes away
+  // Editing a field means someone has looked at it, so its warning goes away.
+  // A changed PNR is a different booking, so any lookup result no longer applies.
   const withEdit = (item, field, value) => ({
     ...item,
     [field]: value,
     flags: { ...item.flags, [field]: undefined },
+    lookup: field === 'pnr' ? undefined : item.lookup,
   });
+
+  // The ticket may have changed by the time the reply arrives, so it only lands if the PNR still matches
+  const fetchDetails = async (pnr, update) => {
+    const ifSamePnr = (change) => update((item) => (item?.pnr === pnr ? change(item) : item));
+    ifSamePnr((item) => ({ ...item, lookup: { state: 'loading' } }));
+    try {
+      const details = await fetchPnrDetails(pnr);
+      ifSamePnr((item) => ({ ...applyPnrDetails(item, details), lookup: { state: 'done', status: pnrStatusLine(details) } }));
+    } catch (error) {
+      ifSamePnr((item) => ({ ...item, lookup: { state: 'error', message: pnrErrorMessage(error) } }));
+    }
+  };
+
+  const updateMultipleParsed = (rowId) => (change) => {
+    setMultipleParsed(prev => prev && prev.map(item => item.rowId === rowId ? change(item) : item));
+  };
 
   // Adds one ticket and leaves the others on screen, so the view stays where it is
   const addOneParsed = (rowId) => {
@@ -629,7 +677,7 @@ function App() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-  const renderTicket = (item, onEdit, kicker, action, children) => {
+  const renderTicket = (item, onEdit, onFetch, kicker, action, children) => {
     const found = PREVIEW_FIELDS.filter(({ field }) => item[field]).length;
     const missing = PREVIEW_FIELDS.filter(({ field, optional }) => !optional && !item[field]).length;
     const toCheck = PREVIEW_FIELDS.filter(({ field }) => item.flags?.[field]).length;
@@ -653,6 +701,7 @@ function App() {
         </div>
         <div className="ticket-body">
           <div className="perf" aria-hidden="true" />
+          <PnrLookup pnr={item.pnr} lookup={item.lookup} onFetch={onFetch} />
           <div className="cell-grid">
             {PREVIEW_FIELDS.filter(({ picker }) => !picker).map(({ label, field, wide, mono, optional }, i) => (
               <label
@@ -800,7 +849,7 @@ function App() {
 
               {parsedData && (
                 <div className={`ticket ticket--print ${leaving ? 'ticket--leaving' : ''}`} key={printKey} ref={previewRef}>
-                  {renderTicket(parsedData, editParsedField, 'Check details', null, (
+                  {renderTicket(parsedData, editParsedField, () => fetchDetails(parsedData.pnr, setParsedData), 'Check details', null, (
                     <div className="form-actions">
                       <button className="btn-primary" onClick={() => leaveThen(confirmParsedData)}>Confirm &amp; add</button>
                       <button className="btn-ghost" onClick={() => setParsedData(null)}>Cancel</button>
@@ -821,6 +870,7 @@ function App() {
                       {renderTicket(
                         item,
                         (field, value) => editMultipleParsedField(idx, field, value),
+                        () => fetchDetails(item.pnr, updateMultipleParsed(item.rowId)),
                         `Record ${idx + 1}`,
                         <button
                           className="pass-remove"

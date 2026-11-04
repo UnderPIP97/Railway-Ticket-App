@@ -6,6 +6,8 @@ import { splitMessages } from '../src/parser.js';
 
 const GROQ_URL ='https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_MODEL = 'openai/gpt-oss-120b';
+const BACKUP_MODEL = 'openai/gpt-oss-20b'; // Groq counts each model's free daily allowance separately
+const MAX_RETRY_WAIT_S = 10;
 const TIMEOUT_MS = 15000;
 const MAX_REPLY_TOKENS = 4000; // Groq's default of 1024 cuts off replies with several records
 
@@ -45,7 +47,7 @@ Fields, and what people may call them:
 - name: the main passenger's name, without Mr/Mrs/Shri/Smt and without any "+2" suffix. Also written Psgr, Passenger, Pax, Pass, or just a name on its own line.
 - travelClass: one of 1A, 2A, 3A, 3E, SL, CC, EC, 2S. Convert 3AC, 3rdAC, 3 tier or third AC to 3A; 2AC, AC 2 Tier or 2nd AC to 2A; 1AC to 1A; sleeper to SL; chair car to CC. If two classes are offered, like "2A, if not then 3A", use the first. Do not take a class from the train's name. If none is stated, return an empty string.
 - noOfBerth: only the number of berths, seats or passengers, like 2, with no class and no leading zero. "Berth - 01" means 1. A suffix counts the people travelling with the named passenger, so add 1: "NAME+2" means 3, and "NAME +03" means 4. If a class is given with no count or suffix, the count is 1.
-- destination: FROM-TO using the station codes as written, like LTT-PRYJ. Also written From/To, Frm, Ex, Boarding/Dest, "LTT to PRYJ". Prefer a code in brackets over the name beside it, so "Thane (TNA)" is TNA, even when the parts are on separate lines. If only full names are given, keep them, like LTT-Hazrat Nizamuddin. If several boarding stations are listed like LTT/KYN, use the first. Do not take stations from the train's name.
+- destination: FROM-TO using the station codes as written, like LTT-PRYJ. Also written From/To, Frm, Ex, Boarding/Dest, "LTT to PRYJ". Prefer a code in brackets over the name beside it, so "Thane (TNA)" is TNA, even when the parts are on separate lines. If only full names are given, keep them, like LTT-Hazrat Nizamuddin or Lokmanya Tilak-Haridwar. Never work out a station code yourself: use a code only if it is written in the message. If several boarding stations are listed like LTT/KYN, use the first. Do not take stations from the train's name.
 - requestFrom: the official railway position the request comes through, as written, like GM, Secretary CR, CCM, DRM, PCCM, CPRO, IPF Dadar, RPF Inspector. Often follows C/O, Ref, Through or "Request from". Give the position only, never a person's name, so "C/O R K Sharma, IPF Dadar" is IPF Dadar. A personal name signing off a message is not a position. If no position is stated, return an empty string.
 
 Waitlist status like WL/167 or PQWR.49, departure times, age and phone numbers are not fields. Do not put them in any field.
@@ -79,6 +81,7 @@ export async function extractRecords(text, { apiKey, today, model = DEFAULT_MODE
     signal: AbortSignal.timeout(TIMEOUT_MS),
     body: JSON.stringify({
       model,
+      temperature: 0, // The same message should read the same way every time
       max_completion_tokens: MAX_REPLY_TOKENS,
       ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
       messages: [
@@ -97,4 +100,32 @@ export async function extractRecords(text, { apiKey, today, model = DEFAULT_MODE
   const data = await response.json();
   const { records } = JSON.parse(data.choices[0].message.content);
   return records;
+}
+
+// If a model refuses, tries the other one, and waits if Groq only needs a few seconds.
+// Without this a used-up allowance drops every message to the much weaker rules reader.
+export async function extractWithBackup(text, { model = DEFAULT_MODEL, ...options }) {
+  const models = [...new Set([model, BACKUP_MODEL])];
+  let lastError;
+  let soonest = null;
+
+  for (const candidate of models) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        return await extractRecords(text, { ...options, model: candidate });
+      } catch (error) {
+        if (!(error instanceof GroqError)) throw error;
+        lastError = error;
+        if (error.status === 429 && error.retryAfter && (!soonest || error.retryAfter < soonest.seconds)) {
+          soonest = { model: candidate, seconds: error.retryAfter };
+        }
+        // A 400 is usually one reply that broke the format, and a fresh try normally works
+        if (error.status !== 400) break;
+      }
+    }
+  }
+
+  if (!soonest || soonest.seconds > MAX_RETRY_WAIT_S) throw lastError;
+  await new Promise((resolve) => setTimeout(resolve, soonest.seconds * 1000));
+  return extractRecords(text, { ...options, model: soonest.model });
 }
