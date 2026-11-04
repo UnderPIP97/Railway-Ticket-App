@@ -1,6 +1,8 @@
 // Sunrise over India: monuments slide past behind the running train.
 // All shapes are simplified silhouettes drawn for this app.
 
+import { memo, useState } from 'react';
+
 const dome = (x, y, w, h) => `M${x} ${y}c0-${h * 0.55} ${w * 0.35}-${h * 0.75} ${w / 2}-${h} ${w * 0.15} ${h * 0.25} ${w / 2} ${h * 0.45} ${w / 2} ${h}z`;
 const arch = (x, base, w, h) => `M${x} ${base}v-${h - w / 2}c0-${w * 0.32} ${w * 0.24}-${w * 0.42} ${w / 2}-${w / 2} ${w * 0.26} ${w * 0.08} ${w / 2} ${w * 0.18} ${w / 2} ${w / 2}v${h - w / 2}z`;
 
@@ -179,80 +181,166 @@ const Birds = () => (
   </svg>
 );
 
-// Vande Bharat: white body, dark window band end to end, deep blue belt with the
-// name on it, skirted underframe, and a long sloping nose with a wraparound windscreen
-const Wheels = ({ x }) => (
-  <g fill="var(--train-wheel)">
-    <rect x={x} y="39" width="20" height="3" rx="1" />
-    <circle cx={x + 5} cy="42.500" r="2.500" />
-    <circle cx={x + 15} cy="42.500" r="2.500" />
-  </g>
+// Vande Bharat, side on: long and low, with a continuous dark window band, a slim blue belt
+// that sweeps up around the windscreen, a smooth skirt hiding most of the wheels, and a
+// long pointed cab at the front. A coach is about five times as long as it is tall.
+const COACH_LENGTH = 142;
+const CAB_LENGTH = 128;
+const REAR_LENGTH = 8;
+const GANGWAY = 1.500;
+const CAB_BOGIES = [14, 74];
+const COACH_BOGIES = [14, 104];
+const WHEEL_GAP = 13;
+const VIEW_HEIGHT = 44;
+const WHEEL_CENTRE = 40.500;
+const WHEEL_RADIUS = 3.500;
+const WIDE_SCREEN = '(min-width: 640px)';
+
+const TrainPaint = () => (
+  <defs>
+    <linearGradient id="vb-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#ffffff" />
+      <stop offset="0.62" stopColor="#f3f6fb" />
+      <stop offset="1" stopColor="#ccd5e4" />
+    </linearGradient>
+    <linearGradient id="vb-glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#1b2a55" />
+      <stop offset="1" stopColor="#0b1433" />
+    </linearGradient>
+    <linearGradient id="vb-screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stopColor="#3b5588" />
+      <stop offset="1" stopColor="#0c1636" />
+    </linearGradient>
+    <linearGradient id="vb-belt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#2358d6" />
+      <stop offset="1" stopColor="#123a9e" />
+    </linearGradient>
+  </defs>
 );
 
-const Coach = ({ x, label, hindi, pantograph }) => (
+// The frame that carries each pair of wheels, peeking out below the skirt
+const Bogie = ({ x }) => (
+  <rect x={x - 4} y="37.500" width={WHEEL_GAP + 8} height="3" rx="1" fill="#1a2240" />
+);
+
+const Coach = ({ x }) => (
   <g transform={`translate(${x} 0)`}>
-    <rect x="16" y="3" width="26" height="3" rx="1.500" fill="var(--train-door)" />
-    <rect x="58" y="3" width="26" height="3" rx="1.500" fill="var(--train-door)" />
-    {pantograph && (
-      <path d="M38 3l10-3 10 3M43 0h10" fill="none" stroke="var(--train-wheel)" strokeWidth="1" />
-    )}
-    <rect y="5" width="100" height="34" rx="3" fill="var(--train-body)" />
-    <rect y="11" width="100" height="11" fill="var(--train-window)" />
-    {[14, 26, 38, 50, 62, 74].map((w) => (
-      <rect key={w} x={w} y="13" width="10" height="7" rx="1" fill="var(--train-glass)" />
+    <rect y="6" width={COACH_LENGTH} height="30" fill="url(#vb-body)" />
+    <rect y="6" width={COACH_LENGTH} height="1.200" fill="#b9c4d6" />
+    <rect x="30" y="4.700" width="30" height="1.500" rx="0.700" fill="#c4cedd" />
+    <rect x="84" y="4.700" width="30" height="1.500" rx="0.700" fill="#c4cedd" />
+    <rect y="12" width={COACH_LENGTH} height="9" fill="url(#vb-glass)" />
+    {[20, 34, 48, 62, 76, 90, 104, 118].map((w) => (
+      <rect key={w} x={w} y="13.300" width="11.500" height="6.400" rx="0.800" fill="#4d6a9f" />
     ))}
-    <rect x="3" y="9" width="7" height="24" rx="1" fill="var(--train-door)" />
-    <rect x="90" y="9" width="7" height="24" rx="1" fill="var(--train-door)" />
-    <rect y="25" width="100" height="10" fill="var(--train-stripe)" />
-    <rect x="3" y="25" width="7" height="8" fill="var(--train-door)" />
-    <rect x="90" y="25" width="7" height="8" fill="var(--train-door)" />
-    <rect y="36" width="100" height="3" fill="var(--train-skirt)" />
-    {label && (
-      <text x="50" y="32.500" textAnchor="middle" fontSize={hindi ? 8 : 6.800} fontWeight="700" letterSpacing={hindi ? 0 : 0.5} fill="#ffffff">
-        {label}
-      </text>
-    )}
-    <Wheels x={8} />
-    <Wheels x={72} />
-    <rect x="100" y="10" width="3" height="26" fill="var(--train-wheel)" />
+    <rect y="25" width={COACH_LENGTH} height="4" fill="url(#vb-belt)" />
+    <path d="M6 21.500V34.500M14 21.500V34.500M128 21.500V34.500M136 21.500V34.500" stroke="#a9b5c9" strokeWidth="0.500" />
+    <rect y="35" width={COACH_LENGTH} height="3" fill="#27304d" />
+    {COACH_BOGIES.map((bogie) => <Bogie key={bogie} x={bogie} />)}
+    <rect x={COACH_LENGTH} y="9" width={GANGWAY} height="28" fill="#10183a" />
   </g>
 );
 
-const Train = () => (
-  <svg viewBox="0 0 330 46">
-    <Coach x={0} label="वन्दे भारत" hindi />
-    <Coach x={103} label="VANDE BHARAT" pantograph />
-    <g transform="translate(206 0)">
-      <rect x="16" y="3" width="26" height="3" rx="1.500" fill="var(--train-door)" />
-      <path d="M0 5H58C82 5 100 16 114 31l8 5c2 1.500 1 3-1 3H0z" fill="var(--train-body)" />
-      <rect y="11" width="58" height="11" fill="var(--train-window)" />
-      {[14, 26, 38].map((w) => (
-        <rect key={w} x={w} y="13" width="10" height="7" rx="1" fill="var(--train-glass)" />
-      ))}
-      <path d="M58 11H60C74 11 87 17 98 28H66C60 28 58 25 58 22z" fill="var(--train-window)" />
-      <path d="M63 14C74 14.500 83 19 90 25.500H67C64.500 25.500 63 24 63 22z" fill="var(--train-glass)" />
-      <path d="M0 25H62C65 29 70 30 76 30H104L116 35H0z" fill="var(--train-stripe)" />
-      <rect x="3" y="9" width="7" height="24" rx="1" fill="var(--train-door)" />
-      <path d="M0 36H119L122 39H0z" fill="var(--train-skirt)" />
-      <circle cx="108" cy="29.500" r="2" fill="#fff7c2" />
-      <Wheels x={8} />
-      <Wheels x={66} />
-    </g>
+// The plain rounded end of the last coach
+const Rear = () => (
+  <g>
+    <path d="M8 6H5C2 6 0 8 0 11V33C0 36 1.500 38 4 38H8z" fill="url(#vb-body)" />
+    <path d="M8 12H0.300V21H8z" fill="url(#vb-glass)" />
+    <path d="M8 25H0V29H8z" fill="url(#vb-belt)" />
+    <path d="M8 35H0.600C1.300 37 2.500 38 4 38H8z" fill="#27304d" />
+    <rect x="0.700" y="31" width="2" height="2.400" rx="0.600" fill="#ff5a4f" />
+  </g>
+);
+
+// Drawn facing right
+const Cab = ({ transform }) => (
+  <g transform={transform}>
+    <path d="M0 6H46C72 6 96 15 118 28C124 31.500 128 33.500 128 36C128 37.500 126 38 123 38H0z" fill="url(#vb-body)" />
+    <path d="M0 6H46C60 6 72 8.500 84 13L83 14C71 9.600 59 7.200 46 7.200H0z" fill="#b9c4d6" />
+    <rect y="12" width="46" height="9" fill="url(#vb-glass)" />
+    {[20, 34].map((w) => (
+      <rect key={w} x={w} y="13.300" width="11.500" height="6.400" rx="0.800" fill="#4d6a9f" />
+    ))}
+    <path d="M6 21.500V34.500M14 21.500V34.500" stroke="#a9b5c9" strokeWidth="0.500" />
+    <path d="M58 12C72 12 85 16 97 24C99 25.500 98 26.500 96 26.500H62C58.500 26.500 56 24 56 21V14C56 12.800 56.800 12 58 12z" fill="url(#vb-screen)" />
+    <path d="M62 14.500C72 15 80 17.500 88 22.500" fill="none" stroke="#9db4dd" strokeWidth="0.700" opacity="0.7" />
+    <path d="M0 25H46C50 25 52 26 54 28C56 29.500 59 30 63 30H104C110 30 118 31.500 126 35L127 36.500C118 34.500 108 33.500 100 33.500H60C52 33.500 48 29 44 29H0z" fill="url(#vb-belt)" />
+    <path d="M46 7.200C50 7.200 52 9 52 12V24C52 26 53 27.500 55 28.500L50 27C47.500 26 46 24 46 21z" fill="url(#vb-belt)" />
+    <path d="M0 35H119C124 35.400 127 36 128 36C128 37.500 126 38 123 38H0z" fill="#27304d" />
+    <ellipse cx="111" cy="30.800" rx="3.200" ry="1.300" fill="#fff7c2" transform="rotate(24 111 30.800)" />
+    {CAB_BOGIES.map((bogie) => <Bogie key={bogie} x={bogie} />)}
+  </g>
+);
+
+const layoutTrain = (coaches) => {
+  const firstCoach = REAR_LENGTH;
+  const frontCab = firstCoach + coaches * (COACH_LENGTH + GANGWAY);
+  return { firstCoach, frontCab, length: frontCab + CAB_LENGTH + 1 };
+};
+
+const Train = ({ coaches, layout }) => (
+  <svg className="scene-train-body" viewBox={`0 0 ${layout.length} ${VIEW_HEIGHT}`}>
+    <TrainPaint />
+    <Rear />
+    {Array.from({ length: coaches }, (_, i) => (
+      <Coach key={i} x={layout.firstCoach + i * (COACH_LENGTH + GANGWAY)} />
+    ))}
+    <Cab transform={`translate(${layout.frontCab} 0)`} />
   </svg>
 );
 
-export default function TrainScene() {
+const Wheel = ({ cx }) => (
+  <g className="scene-wheel">
+    <circle cx={cx} cy={WHEEL_CENTRE} r={WHEEL_RADIUS} fill="#0d1635" />
+    <circle cx={cx} cy={WHEEL_CENTRE} r="2.300" fill="#39435f" />
+    <rect x={cx - 0.400} y={WHEEL_CENTRE - 2.300} width="0.800" height="4.600" fill="#8e9ab8" />
+    <rect x={cx - 2.300} y={WHEEL_CENTRE - 0.400} width="4.600" height="0.800" fill="#8e9ab8" />
+  </g>
+);
+
+// A separate strip, so only these few pixels redraw while the wheels turn. It sits
+// behind the body, so the skirt hides the top of each wheel like on the real train.
+const Wheels = ({ coaches, layout }) => {
+  const bogies = [
+    ...Array.from({ length: coaches }, (_, i) => COACH_BOGIES.map((bogie) => layout.firstCoach + i * (COACH_LENGTH + GANGWAY) + bogie)).flat(),
+    ...CAB_BOGIES.map((bogie) => layout.frontCab + bogie),
+  ];
+  return (
+    <svg className="scene-wheels" viewBox={`0 36 ${layout.length} 8`}>
+      {bogies.flatMap((x) => [<Wheel key={x} cx={x} />, <Wheel key={x + WHEEL_GAP} cx={x + WHEEL_GAP} />])}
+    </svg>
+  );
+};
+
+const coachesForScreen = () => (window.matchMedia(WIDE_SCREEN).matches ? 3 : 2);
+
+// The camera rides along with the train: it stays in view while the world rushes past.
+// Never needs to redraw for the app's state, so it is memoized.
+function TrainScene() {
+  const [coaches] = useState(coachesForScreen);
+  const layout = layoutTrain(coaches);
+  const percent = (units) => `${(units / layout.length) * 100}%`;
+  const sheenStart = 1;
+
   return (
     <div className="scene" aria-hidden="true">
       <div className="scene-sun"><Rays /></div>
       <Birds />
       <div className="scene-city scene-city--far"><Skyline /><Skyline /></div>
       <div className="scene-city scene-city--near"><Skyline /><Skyline /></div>
-      <div className="scene-rail" />
-      <div className="scene-train">
-        <div className="scene-train-bob"><Train /></div>
-        <span className="scene-beam" />
+      <div className="scene-rail"><span className="scene-sleepers" /></div>
+      <div className="scene-train" style={{ '--units': layout.length }}>
+        <div className="scene-train-cruise">
+          <div className="scene-train-bob">
+            <Wheels coaches={coaches} layout={layout} />
+            <Train coaches={coaches} layout={layout} />
+            <span className="scene-sheen" style={{ left: percent(sheenStart), width: percent(layout.frontCab + 46 - sheenStart) }}><i /></span>
+          </div>
+          <span className="scene-beam" />
+        </div>
       </div>
     </div>
   );
 }
+
+export default memo(TrainScene);
