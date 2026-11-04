@@ -716,7 +716,7 @@ function App() {
 
       <header className={`topbar ${scrolled ? 'topbar--scrolled' : ''}`}>
         <button className="brand" onClick={() => setView('chat')}>
-          <img src="/Rail_Babu_logo.png" className="brand-logo" alt="" />
+          <img src="/rail-babu-logo.svg" className="brand-logo" alt="" />
           <span className="brand-name">Rail Babu</span>
         </button>
         <span className="office">PCCM · CSMT</span>

@@ -1,8 +1,11 @@
-const CACHE_NAME = 'rail-babu-v3';
+const CACHE_NAME = 'rail-babu-v4';
 const ASSETS = [
   '/',
   '/index.html',
-  '/Rail_Babu_logo.png',
+  '/rail-babu-logo.svg',
+  '/rail-babu-180.png',
+  '/rail-babu-192.png',
+  '/rail-babu-512.png',
   '/indian-railways-logo.jpg',
   '/p_sign.png'
 ];
