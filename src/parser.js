@@ -111,10 +111,7 @@ export const parseBlock = (block) => {
   }
 
   // Priority
-  let priority = '';
-  if (/urgent|emergency|immediate/i.test(block)) priority = 'Urgent';
-  else if (/\b(important|imp)\b/i.test(block)) priority = 'Important';
-  else if (/\bnormal\b/i.test(block)) priority = 'Normal';
+  const priority = /urgent|emergency|immediate|\b(?:important|imp|must)\b/i.test(block) ? 'Must' : '';
 
   return { train, date, name, pnr, travelClass, noOfBerth, destination, requestFrom, priority };
 };

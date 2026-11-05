@@ -10,8 +10,6 @@ import { TRAVEL_CLASSES, berthLabel } from './classes.js';
 import { applyEdit, isRecordsKey, loadRecords, saveRecords, toSavedRecord } from './history.js';
 import { applyPnrDetails, confirmTktUrl, fetchPnrDetails, isValidPnr, pnrErrorMessage, pnrStatusLine } from './pnr.js';
 
-const PRIORITIES = ['Important', 'Urgent', 'Normal'];
-
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // "LTT-RJY" -> ['LTT', 'RJY']
@@ -66,26 +64,13 @@ function TicketRoute({ destination }) {
   );
 }
 
-function PrioritySelect({ value, onChange }) {
-  const idx = PRIORITIES.indexOf(value);
+function MustToggle({ value, onChange }) {
+  const on = value === 'Must';
   return (
-    <>
-      <span className="segment-label" aria-hidden="true">Priority</span>
-      <div className="segment" role="group" aria-label="Priority">
-        {idx >= 0 && <span className="segment-thumb" style={{ '--idx': idx }} aria-hidden="true" />}
-        {PRIORITIES.map((option) => (
-          <button
-            key={option}
-            type="button"
-            className={option === 'Urgent' ? 'is-urgent' : ''}
-            aria-pressed={value === option}
-            onClick={() => onChange(value === option ? '' : option)}
-          >
-            {option}
-          </button>
-        ))}
-      </div>
-    </>
+    <button type="button" className="must-toggle" role="switch" aria-checked={on} onClick={() => onChange(on ? '' : 'Must')}>
+      Importance: Must
+      <span className="must-switch" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -314,7 +299,7 @@ function App() {
     // Validate required fields
     if (!formData.train || !formData.date || !formData.name || !formData.pnr ||
         !formData.travelClass || !formData.noOfBerth || !formData.destination) {
-      alert('Please fill all required fields. Only Request From and Priority can be left blank.');
+      alert('Please fill all required fields. Only Request From can be left blank.');
       return;
     }
 
@@ -482,6 +467,9 @@ function App() {
     return errors;
   };
 
+  // The IMP column only appears when a ticket on this list needs it
+  const hasMust = (list) => list.some((record) => record.priority === 'Must');
+
   const generateExcel = (list) => {
     if (list.length === 0) {
       alert('Please add at least one record');
@@ -499,13 +487,14 @@ function App() {
     const wb = XLSX.utils.book_new();
 
     // Prepare data with exact format
+    const showImp = hasMust(list);
     const data = [
-      ['CENTRAL RAILWAY', '', '', '', '', '', '', '', 'C.S.T Mumbai'],
-      ["General Manager's Office", '', '', '', '', '', '', '', ''],
+      ['CENTRAL RAILWAY', '', '', '', '', '', '', ...(showImp ? [''] : []), 'C.S.T Mumbai'],
+      ["General Manager's Office"],
       [''], // Empty row
-      ['ACM R  PCCM OFFICE  CSMT', '', '', '', '', `Date: ${currentDate}`, '', '', ''],
+      ['ACM R  PCCM OFFICE  CSMT', '', '', '', '', `Date: ${currentDate}`],
       [''], // Empty row
-      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'No Of Berth', 'Destination', 'REQUEST FROM', 'Priority']
+      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'No Of Berth', 'Destination', 'REQUEST FROM', ...(showImp ? ['IMP'] : [])]
     ];
 
     // Add records
@@ -519,7 +508,7 @@ function App() {
         berthLabel(record),
         record.destination,
         record.requestFrom,
-        record.priority
+        ...(showImp ? [record.priority] : [])
       ]);
     });
 
@@ -543,7 +532,7 @@ function App() {
       { wch: 12 }, // No Of Berth
       { wch: 15 }, // Destination
       { wch: 18 }, // REQUEST FROM
-      { wch: 12 }  // Priority
+      ...(showImp ? [{ wch: 8 }] : []) // IMP
     ];
 
     // Add worksheet to workbook
@@ -637,6 +626,7 @@ function App() {
     // ── TABLE – starts below "To Respected Sir," ─────────────────────
     const tableStartY = toLineY + 8;
 
+    const showImp = hasMust(list);
     const tableData = list.map((r, i) => [
       i + 1,
       r.train,
@@ -646,12 +636,12 @@ function App() {
       berthLabel(r),
       r.destination,
       r.requestFrom,
-      r.priority
+      ...(showImp ? [r.priority] : [])
     ]);
 
     doc.autoTable({
       startY: tableStartY,
-      head: [['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'No of Berth', 'Destination', 'Request From', 'Priority']],
+      head: [['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'No of Berth', 'Destination', 'Request From', ...(showImp ? ['IMP'] : [])]],
       body: tableData,
       theme: 'grid',
       tableWidth: 257, // full usable width: 297 - 20L - 20R = 257mm
@@ -675,16 +665,16 @@ function App() {
         valign:     'middle',
       },
       columnStyles: {
-        0: { halign: 'center', cellWidth: 17  },  // Sr-No
-        1: { halign: 'center', cellWidth: 22  },  // TRAIN
+        0: { halign: 'center', cellWidth: 19  },  // Sr-No
+        1: { halign: 'center', cellWidth: 20  },  // TRAIN
         2: { halign: 'center', cellWidth: 28  },  // Date
-        3: { halign: 'left',   cellWidth: 45  },  // NAME
+        3: { halign: 'left',   cellWidth: showImp ? 46 : 55 },  // NAME
         4: { halign: 'center', cellWidth: 32  },  // PNR
         5: { halign: 'center', cellWidth: 22  },  // No of Berth
         6: { halign: 'left',   cellWidth: 28  },  // Destination
-        7: { halign: 'left',   cellWidth: 40  },  // Request From
-        8: { halign: 'center', cellWidth: 23  },  // Priority
-        // Total: 17+22+28+45+32+22+28+40+23 = 257mm ✓
+        7: { halign: 'left',   cellWidth: showImp ? 42 : 53 },  // Request From
+        ...(showImp ? { 8: { halign: 'center', cellWidth: 20 } } : {}),  // IMP
+        // Total either way: 19+20+28+32+22+28 = 149mm, plus 108mm across NAME, Request From and IMP = 257mm
       },
       alternateRowStyles: {
         fillColor: [246, 244, 238],
@@ -753,7 +743,7 @@ function App() {
     { label: 'Request From', field: 'requestFrom', optional: true },
   ];
 
-  const urgentCount = listRecords.filter((record) => record.priority === 'Urgent').length;
+  const mustCount = listRecords.filter((record) => record.priority === 'Must').length;
   const trainCount = new Set(listRecords.map((record) => record.train)).size;
 
   const hour = new Date().getHours();
@@ -803,7 +793,7 @@ function App() {
             ))}
           </div>
           <ClassSelect required value={item.travelClass} flag={item.flags?.travelClass} onChange={(value) => onEdit('travelClass', value)} />
-          <PrioritySelect value={item.priority} onChange={(value) => onEdit('priority', value)} />
+          <MustToggle value={item.priority} onChange={(value) => onEdit('priority', value)} />
           {children}
         </div>
       </>
@@ -837,7 +827,7 @@ function App() {
                 <p className="stub-meta">PNR {record.pnr} · {record.date}</p>
                 <div className="rec-tags">
                   {record.requestFrom && <span className="tag">{record.requestFrom}</span>}
-                  {record.priority && <span className={`tag ${record.priority === 'Urgent' ? 'tag--urgent' : ''}`}>{record.priority}</span>}
+                  {record.priority && <span className="tag tag--must">{record.priority}</span>}
                 </div>
               </div>
               <div className="stub-actions">
@@ -1023,7 +1013,7 @@ function App() {
 
               <div className="stats in" style={{ '--d': 4 }}>
                 <div className="stat stat--saffron"><b key={listRecords.length}>{listRecords.length}</b><span>Records</span></div>
-                <div className="stat stat--white"><b key={urgentCount}>{urgentCount}</b><span>Urgent</span></div>
+                <div className="stat stat--white"><b key={mustCount}>{mustCount}</b><span>Must</span></div>
                 <div className="stat stat--green"><b key={trainCount}>{trainCount}</b><span>Trains</span></div>
               </div>
 
@@ -1075,7 +1065,7 @@ function App() {
                 value={formData.travelClass}
                 onChange={(value) => setFormData(prev => ({ ...prev, travelClass: value }))}
               />
-              <PrioritySelect
+              <MustToggle
                 value={formData.priority}
                 onChange={(value) => setFormData(prev => ({ ...prev, priority: value }))}
               />

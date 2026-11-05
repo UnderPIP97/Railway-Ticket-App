@@ -25,7 +25,7 @@ const RESPONSE_SCHEMA = {
         properties: {
           ...Object.fromEntries(RECORD_FIELDS.map((field) => [field, { type: 'string' }])),
           travelClass: { type: 'string', enum: ['', '1A', '2A', '3A', '3E', 'SL', 'CC', 'EC', '2S'] },
-          priority: { type: 'string', enum: ['', 'Important', 'Urgent', 'Normal'] },
+          priority: { type: 'string', enum: ['', 'Must'] },
         },
         required: [...RECORD_FIELDS, 'travelClass', 'priority'],
         additionalProperties: false,
@@ -53,7 +53,7 @@ Fields, and what people may call them:
 - requestFrom: the official railway position the request comes through, as written, like GM, Secretary CR, CCM, DRM, PCCM, CPRO, IPF Dadar, RPF Inspector. Often follows C/O, Ref, Through or "Request from". Give the position only, never a person's name, so "C/O R K Sharma, IPF Dadar" is IPF Dadar. A personal name signing off a message is not a position. If no position is stated, return an empty string.
 
 Waitlist status like WL/167 or PQWR.49, departure times, age and phone numbers are not fields. Do not put them in any field.
-- priority: Urgent if the message says urgent, emergency, immediate or similar. Important if it says important or imp. Normal if it says normal. If it mentions no priority, return an empty string, never a default.`;
+- priority: Must if the message says urgent, emergency, immediate, important, imp, must or similar. Otherwise return an empty string, never a default.`;
 
 // Removes phone numbers that are clearly labelled, or have a +91 prefix. A bare
 // 10-digit number stays because it may be the PNR.

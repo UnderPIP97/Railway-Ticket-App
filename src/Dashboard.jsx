@@ -47,7 +47,7 @@ function DashboardRow({ record, leaving, onToggleDone, onEdit, onDelete }) {
         <p className="stub-meta">PNR {record.pnr}</p>
         <div className="rec-tags">
           {record.requestFrom && <span className="tag">{record.requestFrom}</span>}
-          {record.priority && <span className={`tag ${record.priority === 'Urgent' ? 'tag--urgent' : ''}`}>{record.priority}</span>}
+          {record.priority && <span className="tag tag--must">{record.priority}</span>}
           {record.exportedAt && <span className="tag tag--quiet">Exported</span>}
         </div>
       </div>
@@ -86,7 +86,7 @@ export default function Dashboard({ records, removingIds, onBack, onToggleDone, 
       <div className="stats">
         <div className="stat stat--saffron"><b>{stats.today}</b><span>Travelling today</span></div>
         <div className="stat stat--white"><b>{stats.nextWeek}</b><span>Next 7 days</span></div>
-        <div className="stat stat--green"><b>{stats.urgentPending}</b><span>Urgent pending</span></div>
+        <div className="stat stat--green"><b>{stats.mustPending}</b><span>Must pending</span></div>
       </div>
 
       {records.length > 0 ? (

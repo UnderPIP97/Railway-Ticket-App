@@ -2,12 +2,12 @@
 // is unavailable. Every result is checked against the original message.
 
 import { normalizeClass } from './classes.js';
+import { normalizePriority } from './history.js';
 import { parseBlock, splitMessages } from './parser.js';
 import { checkRecord } from './verify.js';
 
 const REQUEST_TIMEOUT_MS = 20000;
 const FIELDS = ['train', 'date', 'name', 'pnr', 'noOfBerth', 'destination', 'requestFrom'];
-const PRIORITIES = ['Important', 'Urgent', 'Normal'];
 const MISSED_NOTE = 'AI missed this, please check';
 const GAP_FILL_FIELDS = ['pnr', 'train', 'date', 'travelClass', 'noOfBerth', 'destination'];
 
@@ -15,7 +15,7 @@ const cleanRecord = (raw) => ({
   ...Object.fromEntries(FIELDS.map((field) => [field, String(raw?.[field] ?? '').trim()])),
   destination: String(raw?.destination ?? '').trim().replace(/\s+to\s+/i, '-'),
   travelClass: normalizeClass(String(raw?.travelClass ?? '')),
-  priority: PRIORITIES.includes(raw?.priority) ? raw.priority : '',
+  priority: normalizePriority(raw?.priority),
 });
 
 const hasBookingDetail = (record) => record.pnr || record.train;

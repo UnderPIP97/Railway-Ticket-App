@@ -44,11 +44,13 @@ test('rules read a short date without a year', () => {
   assert.match(parseBlock('PNR 1234567890\nTrain 12137\nDOJ 28/11').date, /^28\/11\/\d{4}$/);
 });
 
-test('rules leave priority blank unless the message states one', () => {
+test('rules mark a ticket Must only when the message says so', () => {
   assert.equal(parseBlock('PNR 1234567890\nTrain 12137').priority, '');
-  assert.equal(parseBlock('PNR 1234567890\nvery URGENT').priority, 'Urgent');
-  assert.equal(parseBlock('PNR 1234567890\nImp che').priority, 'Important');
-  assert.equal(parseBlock('PNR 1234567890\nnormal').priority, 'Normal');
+  assert.equal(parseBlock('PNR 1234567890\nvery URGENT').priority, 'Must');
+  assert.equal(parseBlock('PNR 1234567890\nemergency').priority, 'Must');
+  assert.equal(parseBlock('PNR 1234567890\nImp che').priority, 'Must');
+  assert.equal(parseBlock('PNR 1234567890\nthis is a must').priority, 'Must');
+  assert.equal(parseBlock('PNR 1234567890\nnormal').priority, '', 'normal is nothing');
   assert.equal(parseBlock('Rajendra Impex\nPNR 1234567890').priority, '', 'imp inside a word does not count');
 });
 

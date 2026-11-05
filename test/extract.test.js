@@ -144,6 +144,13 @@ test('the basic reader reports nothing as missed', async () => {
   assert.equal(missed, 0);
 });
 
+test('an old priority from the AI still becomes Must or nothing', async () => {
+  aiReplies([{ ...FULL, priority: 'Urgent' }]);
+  assert.equal((await extractRecords(MESSAGE)).records[0].priority, 'Must');
+  aiReplies([{ ...FULL, priority: 'Normal' }]);
+  assert.equal((await extractRecords(MESSAGE)).records[0].priority, '');
+});
+
 test('a message with no request gives no records', async () => {
   aiReplies([]);
   const { records, source } = await extractRecords('Good morning sir, please see the note.');

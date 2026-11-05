@@ -7,10 +7,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SEARCH_FIELDS = ['pnr', 'name', 'train', 'destination', 'requestFrom'];
 const KEPT_FIELDS = ['train', 'date', 'name', 'pnr', 'travelClass', 'noOfBerth', 'destination', 'requestFrom', 'priority'];
 
+// A ticket is either a Must or nothing. Records saved earlier may say Urgent, Important or Normal.
+export const normalizePriority = (priority) => (['Must', 'Urgent', 'Important'].includes(priority) ? 'Must' : '');
+
 export const loadRecords = (storage = window.localStorage) => {
   try {
     const saved = JSON.parse(storage.getItem(STORAGE_KEY));
-    return Array.isArray(saved) ? saved : [];
+    return Array.isArray(saved) ? saved.map((record) => ({ ...record, priority: normalizePriority(record.priority) })) : [];
   } catch {
     return [];
   }
@@ -37,6 +40,7 @@ const normalizeDate = (date = '') => {
 export const toSavedRecord = (draft, now = new Date()) => ({
   ...Object.fromEntries(KEPT_FIELDS.map((field) => [field, draft[field] ?? ''])),
   date: normalizeDate(draft.date),
+  priority: normalizePriority(draft.priority),
   id: now.getTime() + Math.random(),
   savedAt: now.toISOString(),
   inList: true,
@@ -50,6 +54,7 @@ export const applyEdit = (record, draft) => ({
   ...record,
   ...Object.fromEntries(KEPT_FIELDS.map((field) => [field, draft[field] ?? ''])),
   date: normalizeDate(draft.date),
+  priority: normalizePriority(draft.priority),
   exportedAt: null,
 });
 
@@ -69,9 +74,9 @@ export const dashboardStats = (records, today = new Date()) => {
   return {
     today: records.filter((record) => journeyTime(record) === start).length,
     nextWeek: records.filter((record) => inNextWeek(journeyTime(record))).length,
-    urgentPending: records.filter((record) => {
+    mustPending: records.filter((record) => {
       const time = journeyTime(record);
-      return record.priority === 'Urgent' && !record.done && (time === null || time >= start);
+      return record.priority === 'Must' && !record.done && (time === null || time >= start);
     }).length,
   };
 };

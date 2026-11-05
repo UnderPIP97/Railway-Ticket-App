@@ -1,3 +1,4 @@
+import { normalizePriority } from '../src/history.js';
 // Made-up test messages covering the synonyms and bad formats we expect to see.
 // All names and numbers are invented. Real messages must never go in this file:
 // the repo is public, so they belong in test/real-messages.local.js, which git ignores.
@@ -122,13 +123,16 @@ CASES.push(
 const clean = (value) => String(value).toUpperCase().replace(/\s+/g, ' ').trim();
 
 // Compares results to the expected records, field by field
+// Expected answers were first written with three priorities. A ticket is now a Must or nothing.
+const wanted = (field, value) => (field === 'priority' ? normalizePriority(value) : value);
+
 export const scoreCase = (expected, actual) => {
   const fields = Object.keys(expected[0] || {});
   const results = [];
   expected.forEach((want, index) => {
     fields.forEach((field) => {
       const got = actual[index]?.[field] ?? '';
-      const accepted = [want[field]].flat();
+      const accepted = [wanted(field, want[field])].flat();
       results.push({ field, want: accepted.join(' or '), got, ok: accepted.some((value) => clean(value) === clean(got)) });
     });
   });

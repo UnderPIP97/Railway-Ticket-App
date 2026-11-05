@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdit, dashboardStats, filterRecords, groupByJourney, journeyTime, loadRecords, saveRecords, toSavedRecord } from '../src/history.js';
+import { applyEdit, normalizePriority, dashboardStats, filterRecords, groupByJourney, journeyTime, loadRecords, saveRecords, toSavedRecord } from '../src/history.js';
 
 const TODAY = new Date(2026, 10, 4, 15, 30);
 
@@ -72,16 +72,16 @@ test('journey dates are read only when they are real dates', () => {
 test('the numbers at the top count the right journeys', () => {
   const stats = dashboardStats([
     record('04/11/2026'),
-    record('04/11/2026', { priority: 'Urgent' }),
+    record('04/11/2026', { priority: 'Must' }),
     record('11/11/2026'),
     record('12/11/2026'),
-    record('03/11/2026', { priority: 'Urgent' }),
-    record('05/11/2026', { priority: 'Urgent', done: true }),
-    record('', { priority: 'Urgent' }),
+    record('03/11/2026', { priority: 'Must' }),
+    record('05/11/2026', { priority: 'Must', done: true }),
+    record('', { priority: 'Must' }),
   ], TODAY);
   assert.equal(stats.today, 2);
   assert.equal(stats.nextWeek, 4, 'today, the 5th and the 11th, but not the 12th');
-  assert.equal(stats.urgentPending, 2, 'not one already gone, and not one done');
+  assert.equal(stats.mustPending, 2, 'not one already gone, and not one done');
 });
 
 const SET = [
@@ -156,4 +156,19 @@ test('an edited record stops saying Exported', () => {
 test('an edited date is tidied like any other', () => {
   const saved = toSavedRecord(record('05/11/2026'), TODAY);
   assert.equal(applyEdit(saved, { ...saved, date: '2026-12-01' }).date, '01/12/2026');
+});
+
+test('old priorities become Must or nothing', () => {
+  assert.equal(normalizePriority('Urgent'), 'Must');
+  assert.equal(normalizePriority('Important'), 'Must');
+  assert.equal(normalizePriority('Must'), 'Must');
+  assert.equal(normalizePriority('Normal'), '');
+  assert.equal(normalizePriority(''), '');
+  assert.equal(normalizePriority(undefined), '');
+});
+
+test('records saved with the old priorities are converted when loaded', () => {
+  const storage = fakeStorage();
+  saveRecords([record('05/11/2026', { priority: 'Urgent' }), record('05/11/2026', { priority: 'Important' }), record('05/11/2026', { priority: 'Normal' })], storage);
+  assert.deepEqual(loadRecords(storage).map(({ priority }) => priority), ['Must', 'Must', '']);
 });
