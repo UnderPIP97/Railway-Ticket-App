@@ -101,6 +101,49 @@ test('a route written with "to" reads the same as one with a dash', async () => 
   assert.equal(records[0].flags.destination, undefined);
 });
 
+const THREE = 'R/Sir\nPNR 6523419871\nTrain 12951\nDOJ 28/11/2026\nName Asha\nClass 2A\nRef CCM\n\nR/Sir\nPNR 6523419872\nTrain 12952\nDOJ 29/11/2026\nName Bina\nClass 3A\nRef GM\n\nR/Sir\nPNR 6523419873\nTrain 12953\nDOJ 30/11/2026\nName Cara +01\nClass SL\nRef GM';
+
+test('a request the AI left out is added from the rules and marked', async () => {
+  aiReplies([{ ...FULL, pnr: '6523419871', train: '12951', name: 'Asha', requestFrom: 'CCM' }]);
+  const { records, source, missed } = await extractRecords(THREE);
+  assert.equal(source, 'ai');
+  assert.equal(missed, 2);
+  assert.deepEqual(records.map(({ pnr }) => pnr), ['6523419871', '6523419872', '6523419873']);
+  assert.equal(records[1].name, 'Bina');
+  assert.equal(records[1].train, '12952');
+  assert.equal(records[2].noOfBerth, '2');
+  assert.equal(records[1].flags.pnr, 'AI missed this, please check');
+  assert.equal(records[1].requestFrom, '', 'the rules do not guess who it came from');
+  assert.equal(records[0].flags.pnr, undefined, 'what the AI did return is not marked');
+});
+
+test('nothing is added when the AI found everything', async () => {
+  aiReplies(['1', '2', '3'].map((n) => ({ ...FULL, pnr: `652341987${n}` })));
+  const { records, missed } = await extractRecords(THREE);
+  assert.equal(records.length, 3);
+  assert.equal(missed, 0);
+});
+
+test('the same PNR pasted twice is only added once', async () => {
+  aiReplies([]);
+  const { records, missed } = await extractRecords('PNR 6523419871\nTrain 12951\n\nPNR 6523419871\nTrain 12951');
+  assert.equal(missed, 1);
+  assert.equal(records.length, 1);
+});
+
+test('a phone number is never added as a missed request', async () => {
+  aiReplies([{ ...FULL, pnr: '6523419871' }]);
+  const { missed } = await extractRecords('PNR 6523419871\nTrain 12951\nMob 9123456780\n9123456781');
+  assert.equal(missed, 0);
+});
+
+test('the basic reader reports nothing as missed', async () => {
+  globalThis.fetch = async () => new Response('{}', { status: 503 });
+  const { missed, source } = await extractRecords(THREE);
+  assert.equal(source, 'rules');
+  assert.equal(missed, 0);
+});
+
 test('a message with no request gives no records', async () => {
   aiReplies([]);
   const { records, source } = await extractRecords('Good morning sir, please see the note.');

@@ -8,6 +8,7 @@ import { checkRecord } from './verify.js';
 const REQUEST_TIMEOUT_MS = 20000;
 const FIELDS = ['train', 'date', 'name', 'pnr', 'noOfBerth', 'destination', 'requestFrom'];
 const PRIORITIES = ['Important', 'Urgent', 'Normal'];
+const MISSED_NOTE = 'AI missed this, please check';
 const GAP_FILL_FIELDS = ['pnr', 'train', 'date', 'travelClass', 'noOfBerth', 'destination'];
 
 const cleanRecord = (raw) => ({
@@ -58,6 +59,23 @@ const fillGaps = (records, text) => {
   });
 };
 
+// The AI can quietly leave requests out of a big paste, so any PNR it didn't return is added
+// from the rules and marked. Request From is left blank, as the rules only guess at it.
+const findMissed = (records, text) => {
+  const seen = new Set(records.map(({ pnr }) => pnr));
+  return splitMessages(text)
+    .map((message) => ({ rule: parseBlock(message), message }))
+    .filter(({ rule }) => {
+      if (!/^\d{10}$/.test(rule.pnr) || seen.has(rule.pnr)) return false;
+      seen.add(rule.pnr);
+      return true;
+    })
+    .map(({ rule, message }) => {
+      const record = { ...cleanRecord(rule), requestFrom: '' };
+      return { ...record, flags: { ...checkRecord(record, message), pnr: MISSED_NOTE } };
+    });
+};
+
 export const extractRecords = async (text) => {
   let source = 'ai';
   let raw;
@@ -81,5 +99,6 @@ export const extractRecords = async (text) => {
     },
   }));
 
-  return { records, source };
+  const missed = source === 'ai' ? findMissed(records, text) : [];
+  return { records: [...records, ...missed], source, missed: missed.length };
 };

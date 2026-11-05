@@ -35,7 +35,7 @@ export const parseBlock = (block) => {
   // Name - improved to handle more formats including mixed case
   let name = '';
   // "Train Name" is not a passenger, and a waitlist status after the name is not part of it
-  const nameMatch = block.match(/(?<!train\s*)\b(?:(?:Pax\s+)?Name(?:\s+of\s+(?:Passenger|Pessenger|Psgr))?|Passenger)[:\s.–\-—]*(?:\d+\.\s*)?([A-Za-z\s+\d]+?)(?:\s*\n|\s+(?:WL|RAC|RLWL|GNWL|PQWL|CNF)\b|Mobile|Mob|\d{10}|Class|Regards|$)/i);
+  const nameMatch = block.match(/(?<!train\s*)\b(?:(?:Pax\s+)?Name(?:\s+of\s+(?:Passenger|Pessenger|Psgr))?|Passenger|P\s*1\b)[:\s.–\-—]*(?:\d+\.\s*)?([A-Za-z\s+\d]+?)(?:\s*[\n,]|\s+[-–—]\s|\s+(?:WL|RAC|RLWL|GNWL|PQWL|CNF)\b|Mobile|Mob|\d{10}|Class|Regards|$)/i);
   if (nameMatch) {
     name = nameMatch[1].trim();
   } else {
@@ -120,7 +120,7 @@ export const parseBlock = (block) => {
 };
 
 const PNR_LABEL = /\b(?:p\.?\s*n\.?\s*r|ticket\s*no)\b/i;
-const GREETING = /^\s*(?:r\/?\s*sir|respected|dear\b|sir\b|good (?:morning|afternoon|evening))/i;
+const GREETING = /^\s*(?:r\/?\s*sir|respected|dear\b|sir\b|request\s+for\b|good (?:morning|afternoon|evening))/i;
 const SIGN_OFF = /^\s*(?:regards|thanks|thank you)\b/i;
 // Fields a message normally states once. Train is left out: many give both a name and a number.
 const FIELD_LABELS = [/^\s*name\b/i, /^\s*(?:doj|date)\b/i, /^\s*class\b/i, /^\s*from\b/i];
@@ -130,16 +130,16 @@ const findCut = (lines, start, previousPnr, nextPnr) => {
   for (let i = nextPnr; i > previousPnr; i -= 1) {
     if (GREETING.test(lines[i])) return i;
   }
-  // The gap or sign-off nearest the next PNR: a blank line can also sit inside a message
-  for (let i = nextPnr - 1; i > previousPnr; i -= 1) {
-    if (!lines[i].trim() || SIGN_OFF.test(lines[i])) return i + 1;
-  }
-  // No gap at all: the next message starts when a field label appears a second time
+  // A field label appearing a second time means a new message has begun
   const seen = lines.slice(start, previousPnr + 1);
   for (let i = previousPnr + 1; i < nextPnr; i += 1) {
     const label = FIELD_LABELS.find((pattern) => pattern.test(lines[i]));
     if (label && seen.some((line) => label.test(line))) return i;
     seen.push(lines[i]);
+  }
+  // Otherwise the gap or sign-off nearest the next PNR: a blank line can also sit inside a message
+  for (let i = nextPnr - 1; i > previousPnr; i -= 1) {
+    if (!lines[i].trim() || SIGN_OFF.test(lines[i])) return i + 1;
   }
   return nextPnr;
 };
@@ -179,14 +179,18 @@ const mergeFragments = (blocks) => {
   return merged;
 };
 
+// A WhatsApp timestamp and sender, however the phone writes them:
+// [04/11, 10:30] Asha:   [11:03 pm, 4/11/2026] Asha:   4/11/2026, 11:03 pm - Asha:
+const BRACKET_STAMP = String.raw`\[[^\]\n]*\d{1,2}:\d{2}[^\]\n]*\](?!\s*(?:pnr|trn|train|name|doj)\b)\s*[^\n:]*:`;
+const EXPORT_STAMP = String.raw`(?:^|\n)\s*\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?:\s*[ap]m)?\s*-\s*[^\n:]*:`;
+const NUMBERED = String.raw`\d+\.\s+(?=PNR|Trn|TRN|Train|Name|DOJ)`;
+const MESSAGE_BREAK = new RegExp(`${BRACKET_STAMP}|${EXPORT_STAMP}|---+|${NUMBERED}`, 'i');
+
+// A blank line is not a break by itself, because many messages put one between every field.
+// Where there is no clear marker, each message is told apart by its own PNR.
 export const splitMessages = (text) => {
-  // Split into multiple messages by:
-  // - WhatsApp timestamps: [DD/MM, HH:MM] Name:
-  // - numbered lists (1. 2. 3.) followed by PNR/Train/etc
-  // - "---" dividers
-  // - double newlines ONLY if followed by PNR/Train/Name/DOJ
   const messageBlocks = text
-    .split(/(?:\[\d{1,2}\/\d{1,2},\s*\d{1,2}:\d{2}\]\s*[A-Za-z\s]+:|---+|\d+\.\s+(?=PNR|Trn|TRN|Train|Name|DOJ)|\n{2,}(?=PNR|Trn|TRN|Train|Name|DOJ))/i)
+    .split(MESSAGE_BREAK)
     .map(b => b.trim())
     .filter(b => b.length > 5);
   return mergeFragments(messageBlocks.flatMap(splitOnPnrs));

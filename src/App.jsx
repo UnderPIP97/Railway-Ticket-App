@@ -3,9 +3,11 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import TrainScene from './Scene.jsx';
+import Dashboard from './Dashboard.jsx';
 import { DetectChips, TypedHint } from './ComposerParts.jsx';
 import { extractRecords } from './extract.js';
 import { TRAVEL_CLASSES, berthLabel } from './classes.js';
+import { applyEdit, isRecordsKey, loadRecords, saveRecords, toSavedRecord } from './history.js';
 import { applyPnrDetails, confirmTktUrl, fetchPnrDetails, isValidPnr, pnrErrorMessage, pnrStatusLine } from './pnr.js';
 
 const PRIORITIES = ['Important', 'Urgent', 'Normal'];
@@ -142,8 +144,26 @@ function PnrLookup({ pnr, lookup, onFetch }) {
   );
 }
 
+// A native dialog handles keyboard focus and the Esc key
+function EditDialog({ onCancel, children }) {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    dialogRef.current.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialogRef}
+      className="edit-dialog"
+      aria-label="Edit record"
+      onCancel={(e) => { e.preventDefault(); onCancel(); }}
+    >
+      <div className="ticket">{children}</div>
+    </dialog>
+  );
+}
+
 function App() {
-  const [view, setView] = useState('chat'); // 'chat', 'manual'
+  const [view, setView] = useState('chat'); // 'chat', 'manual', 'dashboard'
   const [formData, setFormData] = useState({
     train: '',
     date: '',
@@ -156,7 +176,7 @@ function App() {
     priority: ''
   });
 
-  const [records, setRecords] = useState([]);
+  const [records, setRecords] = useState(() => loadRecords()); // everything saved on this device
   const [chatInput, setChatInput] = useState('');
   const [parsedData, setParsedData] = useState(null);
   const [multipleParsed, setMultipleParsed] = useState(null);
@@ -165,6 +185,8 @@ function App() {
   const [printKey, setPrintKey] = useState(0); // bumps when results arrive, replays the ticket
   const [reading, setReading] = useState(false);
   const [readSource, setReadSource] = useState('ai'); // 'ai', or 'rules' when the AI reader was unavailable
+  const [missedCount, setMissedCount] = useState(0); // requests the AI left out, added from the rules
+  const [editing, setEditing] = useState(null); // a copy of the saved record being edited
   const [leaving, setLeaving] = useState(false);
   const [leavingRow, setLeavingRow] = useState(null); // the one ticket being added on its own
   const [removingIds, setRemovingIds] = useState([]);
@@ -173,6 +195,37 @@ function App() {
 
   const composerRef = useRef(null);
   const previewRef = useRef(null);
+  const skipSave = useRef(false);
+
+  // The main page's working list. Everything else stays in the dashboard.
+  const listRecords = records.filter((record) => record.inList);
+
+  useEffect(() => {
+    // Records just read from another tab are already saved
+    if (skipSave.current) {
+      skipSave.current = false;
+      return;
+    }
+    if (!saveRecords(records)) {
+      setToast({ id: Date.now(), text: 'Could not save on this device' });
+    }
+  }, [records]);
+
+  // Keeps two open tabs from overwriting each other
+  useEffect(() => {
+    const onStorage = ({ key }) => {
+      if (!isRecordsKey(key)) return;
+      skipSave.current = true;
+      setRecords(loadRecords());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  // Asks the browser not to clear these records when the device runs low on space
+  useEffect(() => {
+    if (records.length > 0) navigator.storage?.persist?.();
+  }, [records.length > 0]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4);
@@ -208,11 +261,12 @@ function App() {
     setScanKey(k => k + 1);
 
     const minimumScan = new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : 800));
-    const [{ records: results, source }] = await Promise.all([extractRecords(chatInput), minimumScan]);
+    const [{ records: results, source, missed }] = await Promise.all([extractRecords(chatInput), minimumScan]);
 
     setReading(false);
     setPrintKey(k => k + 1);
     setReadSource(source);
+    setMissedCount(missed);
     setParsedData(results.length === 1 ? results[0] : null);
     setMultipleParsed(results.length > 1 ? results.map((record, index) => ({ ...record, rowId: index })) : null);
     if (results.length === 0) {
@@ -264,7 +318,7 @@ function App() {
       return;
     }
 
-    setRecords(prev => [...prev, { ...formData, id: Date.now() }]);
+    setRecords(prev => [...prev, toSavedRecord(formData)]);
     notifyAdded(1);
 
     // Clear form
@@ -291,6 +345,32 @@ function App() {
     setTimeout(remove, 280);
   };
 
+  const toggleDone = (id) => {
+    setRecords(prev => prev.map(record => record.id === id ? { ...record, done: !record.done } : record));
+  };
+
+  const confirmDelete = (id) => {
+    if (window.confirm('Delete this record? This cannot be undone.')) handleDeleteRecord(id);
+  };
+
+  const deleteAllRecords = () => {
+    if (window.confirm(`Delete all ${records.length} saved records from this device? This cannot be undone.`)) {
+      setRecords([]);
+    }
+  };
+
+  const saveEdit = () => {
+    setRecords(prev => prev.map(record => record.id === editing.id ? applyEdit(record, editing) : record));
+    setEditing(null);
+    setToast({ id: Date.now(), text: 'Record updated' });
+  };
+
+  const markExported = (list) => {
+    const ids = new Set(list.map(({ id }) => id));
+    const exportedAt = new Date().toISOString();
+    setRecords(prev => prev.map(record => ids.has(record.id) ? { ...record, exportedAt } : record));
+  };
+
   const handleClearForm = () => {
     setFormData({
       train: '',
@@ -307,7 +387,7 @@ function App() {
 
   const confirmParsedData = () => {
     if (parsedData) {
-      setRecords(prev => [...prev, { ...parsedData, id: Date.now() }]);
+      setRecords(prev => [...prev, toSavedRecord(parsedData)]);
       setChatInput('');
       setParsedData(null);
       notifyAdded(1);
@@ -316,7 +396,7 @@ function App() {
 
   const confirmAllParsed = () => {
     if (multipleParsed) {
-      const newRecords = multipleParsed.map(r => ({ ...r, id: Date.now() + Math.random() }));
+      const newRecords = multipleParsed.map((record) => toSavedRecord(record));
       setRecords(prev => [...prev, ...newRecords]);
       setChatInput('');
       setMultipleParsed(null);
@@ -354,7 +434,7 @@ function App() {
     const add = () => {
       const remaining = multipleParsed.filter((item) => item.rowId !== rowId);
       const added = multipleParsed.find((item) => item.rowId === rowId);
-      setRecords(prev => [...prev, { ...added, id: Date.now() + Math.random() }]);
+      setRecords(prev => [...prev, toSavedRecord(added)]);
       setToast({ id: Date.now(), text: 'Record added' });
       setLeavingRow(null);
       if (remaining.length === 0) {
@@ -402,12 +482,12 @@ function App() {
     return errors;
   };
 
-  const generateExcel = () => {
-    if (records.length === 0) {
+  const generateExcel = (list) => {
+    if (list.length === 0) {
       alert('Please add at least one record');
       return;
     }
-    const errors = validateRecords(records);
+    const errors = validateRecords(list);
     if (errors.length > 0) {
       alert('Please complete all mandatory fields before exporting:\n\n' + errors.join('\n'));
       return;
@@ -429,7 +509,7 @@ function App() {
     ];
 
     // Add records
-    records.forEach((record, index) => {
+    list.forEach((record, index) => {
       data.push([
         index + 1,
         record.train,
@@ -471,14 +551,15 @@ function App() {
 
     // Generate Excel file
     XLSX.writeFile(wb, `Railway_Ticket_Records_${currentDate.replace(/\//g, '-')}.xlsx`);
+    markExported(list);
   };
 
-  const generatePDF = async () => {
-    if (records.length === 0) {
+  const generatePDF = async (list) => {
+    if (list.length === 0) {
       alert('Please add at least one record');
       return;
     }
-    const errors = validateRecords(records);
+    const errors = validateRecords(list);
     if (errors.length > 0) {
       alert('Please complete all mandatory fields before exporting:\n\n' + errors.join('\n'));
       return;
@@ -556,7 +637,7 @@ function App() {
     // ── TABLE – starts below "To Respected Sir," ─────────────────────
     const tableStartY = toLineY + 8;
 
-    const tableData = records.map((r, i) => [
+    const tableData = list.map((r, i) => [
       i + 1,
       r.train,
       r.date,
@@ -657,6 +738,7 @@ function App() {
 
     // ── SAVE ──────────────────────────────────────────────────────────
     doc.save(`ACM_RES_Ticket_Records_${currentDate.replace(/\//g, '-')}.pdf`);
+    markExported(list);
   };
 
   // ── Reusable field list for previews ──────────────────────────────
@@ -671,8 +753,8 @@ function App() {
     { label: 'Request From', field: 'requestFrom', optional: true },
   ];
 
-  const urgentCount = records.filter((record) => record.priority === 'Urgent').length;
-  const trainCount = new Set(records.map((record) => record.train)).size;
+  const urgentCount = listRecords.filter((record) => record.priority === 'Urgent').length;
+  const trainCount = new Set(listRecords.map((record) => record.train)).size;
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -731,13 +813,20 @@ function App() {
   const RecordsSection = () => (
     <div className="rec-section">
       <div className="rec-head">
-        <h2>Records <span className="rec-count">{records.length}</span></h2>
-        <button className="link-danger" onClick={() => { if (window.confirm('Clear all records?')) setRecords([]); }}>
+        <h2>Records <span className="rec-count">{listRecords.length}</span></h2>
+        <button
+          className="link-danger"
+          onClick={() => {
+            if (window.confirm('Clear this list? The records stay saved in the Dashboard.')) {
+              setRecords(prev => prev.map(record => ({ ...record, inList: false })));
+            }
+          }}
+        >
           Clear all
         </button>
       </div>
       <div className="rec-list">
-        {records.map((record, idx) => {
+        {listRecords.map((record, idx) => {
           const [from, to] = splitRoute(record.destination);
           return (
             <div key={record.id} className={`stub ${removingIds.includes(record.id) ? 'stub--out' : ''}`}>
@@ -751,7 +840,12 @@ function App() {
                   {record.priority && <span className={`tag ${record.priority === 'Urgent' ? 'tag--urgent' : ''}`}>{record.priority}</span>}
                 </div>
               </div>
-              <button className="stub-del" onClick={() => handleDeleteRecord(record.id)} aria-label={`Remove record ${idx + 1}`}>✕</button>
+              <div className="stub-actions">
+                <button className="stub-edit" onClick={() => setEditing(record)} aria-label={`Edit record ${idx + 1}`}>
+                  <PencilIcon />
+                </button>
+                <button className="stub-del" onClick={() => handleDeleteRecord(record.id)} aria-label={`Remove record ${idx + 1}`}>✕</button>
+              </div>
             </div>
           );
         })}
@@ -768,7 +862,13 @@ function App() {
           <img src="/rail-babu-logo.svg" className="brand-logo" alt="" />
           <span className="brand-name">Rail Babu</span>
         </button>
-        <span className="office">PCCM · CSMT</span>
+        <div className="topbar-end">
+          <span className="office">PCCM · CSMT</span>
+          <button className="nav-dash" aria-current={view === 'dashboard' ? 'page' : undefined} onClick={() => setView('dashboard')}>
+            Dashboard
+            {records.length > 0 && <b>{records.length}</b>}
+          </button>
+        </div>
       </header>
 
       {toast && (
@@ -780,6 +880,22 @@ function App() {
           </span>
           {toast.text}
         </div>
+      )}
+
+      {editing && (
+        <EditDialog onCancel={() => setEditing(null)}>
+          {renderTicket(
+            editing,
+            (field, value) => setEditing(prev => withEdit(prev, field, value)),
+            () => fetchDetails(editing.pnr, setEditing),
+            'Edit record',
+            null,
+            <div className="form-actions">
+              <button className="btn-primary" onClick={saveEdit}>Save changes</button>
+              <button className="btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
+            </div>
+          )}
+        </EditDialog>
       )}
 
       <main className="app-main">
@@ -847,6 +963,12 @@ function App() {
                 <p className="parse-note" role="status">AI reader is unavailable, so the basic reader was used. Please check every field.</p>
               )}
 
+              {missedCount > 0 && (parsedData || multipleParsed) && (
+                <p className="parse-note" role="status">
+                  The AI reader missed {missedCount} request{missedCount > 1 ? 's' : ''}. {missedCount > 1 ? 'They were' : 'It was'} added from the basic reader, so please check {missedCount > 1 ? 'them' : 'it'}.
+                </p>
+              )}
+
               {parsedData && (
                 <div className={`ticket ticket--print ${leaving ? 'ticket--leaving' : ''}`} key={printKey} ref={previewRef}>
                   {renderTicket(parsedData, editParsedField, () => fetchDetails(parsedData.pnr, setParsedData), 'Check details', null, (
@@ -900,12 +1022,12 @@ function App() {
               )}
 
               <div className="stats in" style={{ '--d': 4 }}>
-                <div className="stat stat--saffron"><b key={records.length}>{records.length}</b><span>Records</span></div>
+                <div className="stat stat--saffron"><b key={listRecords.length}>{listRecords.length}</b><span>Records</span></div>
                 <div className="stat stat--white"><b key={urgentCount}>{urgentCount}</b><span>Urgent</span></div>
                 <div className="stat stat--green"><b key={trainCount}>{trainCount}</b><span>Trains</span></div>
               </div>
 
-              {records.length > 0 ? RecordsSection() : (
+              {listRecords.length > 0 ? RecordsSection() : (
                 <p className="stats-note in" style={{ '--d': 5 }}>Your records will line up here, ready for Excel and PDF.</p>
               )}
             </div>
@@ -963,21 +1085,35 @@ function App() {
               </div>
             </div>
 
-            {records.length > 0 && RecordsSection()}
+            {listRecords.length > 0 && RecordsSection()}
           </div>
+        )}
+
+        {view === 'dashboard' && (
+          <Dashboard
+            records={records}
+            removingIds={removingIds}
+            onBack={() => setView('chat')}
+            onToggleDone={toggleDone}
+            onEdit={setEditing}
+            onDelete={confirmDelete}
+            onDeleteAll={deleteAllRecords}
+            onExcel={generateExcel}
+            onPDF={generatePDF}
+          />
         )}
       </main>
 
-      {records.length > 0 && (
+      {view !== 'dashboard' && listRecords.length > 0 && (
         <div className="action-bar">
           <div className="action-bar-inner">
             <div className="action-meta">
-              <span key={records.length} className="action-count">{records.length}</span>
-              <span className="action-label">record{records.length > 1 ? 's' : ''}</span>
+              <span key={listRecords.length} className="action-count">{listRecords.length}</span>
+              <span className="action-label">record{listRecords.length > 1 ? 's' : ''}</span>
             </div>
             <div className="action-btns">
-              <button className="btn-excel" onClick={generateExcel}>Excel</button>
-              <button className="btn-pdf" onClick={generatePDF}>PDF</button>
+              <button className="btn-excel" onClick={() => generateExcel(listRecords)}>Excel</button>
+              <button className="btn-pdf" onClick={() => generatePDF(listRecords)}>PDF</button>
             </div>
           </div>
         </div>

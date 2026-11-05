@@ -27,6 +27,10 @@ test('removes a number labelled Mo no, with or without +91', () => {
   assert.equal(stripContactNumbers('Mo no +91 9123456780'), 'Mo no [number removed]');
 });
 
+test('removes a bracketed Mob label, and a second number indented beneath it', () => {
+  assert.equal(stripContactNumbers('(Mob) 9123456780\n     9123456781\nPNR 8412345678'), '(Mob) [number removed]\nPNR 8412345678');
+});
+
 test('removing a phone number leaves the next line alone', () => {
   assert.equal(stripContactNumbers('Mob 9876543210\n12137\n8412345678'), 'Mob [number removed]\n12137\n8412345678');
 });
@@ -111,49 +115,59 @@ const refused = (status, retryAfter = 0) => ({
 });
 const OPTIONS = { apiKey: 'k', today: '2026-11-04' };
 
-test('uses the main model when it answers', async () => {
+const QWEN = 'qwen/qwen3.8-27b';
+const MAIN_BACKUP = 'openai/gpt-oss-120b';
+const LAST_BACKUP = 'openai/gpt-oss-20b';
+
+test('uses Qwen first when it answers', async () => {
   const { models, fetchImpl } = scripted([okResponse([RECORD])]);
   assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
-  assert.deepEqual(models, ['openai/gpt-oss-120b']);
+  assert.deepEqual(models, [QWEN]);
 });
 
-test('moves to the backup model when the main one has used its allowance', async () => {
+test('goes through the backups in order', async () => {
+  const { models, fetchImpl } = scripted([refused(429, 600), refused(429, 600), okResponse([RECORD])]);
+  assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
+  assert.deepEqual(models, [QWEN, MAIN_BACKUP, LAST_BACKUP]);
+});
+
+test('moves to a backup when the first model has used its allowance', async () => {
   const { models, fetchImpl } = scripted([refused(429, 600), okResponse([RECORD])]);
   assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
-  assert.deepEqual(models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+  assert.deepEqual(models, [QWEN, MAIN_BACKUP]);
 });
 
-test('moves to the backup model when the main one is down', async () => {
+test('moves to a backup when the first model is down', async () => {
   const { models, fetchImpl } = scripted([refused(500), okResponse([RECORD])]);
   assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
-  assert.deepEqual(models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+  assert.deepEqual(models, [QWEN, MAIN_BACKUP]);
 });
 
 test('tries a model once more when a reply broke the format', async () => {
-  const { models, fetchImpl } = scripted([refused(429, 600), refused(400), okResponse([RECORD])]);
+  const { models, fetchImpl } = scripted([refused(400), okResponse([RECORD])]);
   assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
-  assert.deepEqual(models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'openai/gpt-oss-20b']);
+  assert.deepEqual(models, [QWEN, QWEN]);
 });
 
-test('waits and retries when a model only needs a moment', async () => {
-  const { models, fetchImpl } = scripted([refused(429, 600), refused(429, 1), okResponse([RECORD])]);
+test('waits and retries the soonest model when all of them refuse', async () => {
+  const { models, fetchImpl } = scripted([refused(429, 600), refused(429, 1), refused(429, 900), okResponse([RECORD])]);
   assert.deepEqual(await extractWithBackup('x', { ...OPTIONS, fetchImpl }), [RECORD]);
-  assert.deepEqual(models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'openai/gpt-oss-20b']);
+  assert.deepEqual(models, [QWEN, MAIN_BACKUP, LAST_BACKUP, MAIN_BACKUP]);
 });
 
-test('gives up without a long wait when both models are out', async () => {
-  const { models, fetchImpl } = scripted([refused(429, 600), refused(429, 900)]);
+test('gives up without a long wait when every model is out', async () => {
+  const { models, fetchImpl } = scripted([refused(429, 600), refused(429, 900), refused(429, 700)]);
   await assert.rejects(
     extractWithBackup('x', { ...OPTIONS, fetchImpl }),
     (error) => error instanceof GroqError && error.status === 429,
   );
-  assert.equal(models.length, 2);
+  assert.equal(models.length, 3);
 });
 
-test('does not call the same model twice when it is also the backup', async () => {
-  const { models, fetchImpl } = scripted([refused(500)]);
-  await assert.rejects(extractWithBackup('x', { ...OPTIONS, model: 'openai/gpt-oss-20b', fetchImpl }));
-  assert.deepEqual(models, ['openai/gpt-oss-20b']);
+test('does not call the same model twice when it is also a backup', async () => {
+  const { models, fetchImpl } = scripted([refused(500), refused(500)]);
+  await assert.rejects(extractWithBackup('x', { ...OPTIONS, model: LAST_BACKUP, fetchImpl }));
+  assert.deepEqual(models, [LAST_BACKUP, MAIN_BACKUP]);
 });
 
 test('a timeout does not try the backup, the person is already waiting', async () => {

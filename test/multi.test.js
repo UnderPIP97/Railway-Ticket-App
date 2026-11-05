@@ -63,3 +63,68 @@ test('a greeting is not mistaken for a passenger on the next message', () => {
   assert.equal(blocks.length, 2);
   assert.match(blocks[1], /^R\/Sir/);
 });
+
+const SPACED = `[11:03 pm, 4/11/2026] Ramesh Office: Request for EQ pl:
+
+PNR:7000000011,
+
+TRN:12859,
+{Geetanjali Exp}
+
+DOJ:05-11-26,
+
+Class: 3A,
+
+From: CSMT to TATA,
+
+Name: ASHA RAO,
+
+Gender: Female
+
+Age: 42+
+
+(Mob) 9000000001
+             9000000002
+[11:04 pm, 4/11/2026] Ramesh Office: Request for EQ
+
+PNR - 7000000012
+Train - 22221 NZM Rajdhani
+DOJ - 05/11/2026
+Class - 2AC
+From - CSMT
+To - NZM
+P1 - Bina Shah - F 26
+Mob no. - 9000000003`;
+
+test('blank lines between every field do not break a message apart', () => {
+  const blocks = splitMessages(SPACED);
+  assert.equal(blocks.length, 2);
+  const [first, second] = blocks.map(parseBlock);
+  assert.deepEqual([first.pnr, first.train, first.name, first.travelClass, first.destination], ['7000000011', '12859', 'ASHA RAO', '3A', 'CSMT-TATA']);
+  assert.deepEqual([second.pnr, second.train, second.name, second.travelClass, second.destination], ['7000000012', '22221', 'Bina Shah', '2A', 'CSMT-NZM']);
+  assert.ok(!blocks.join().includes('Ramesh'), 'sender and time are dropped');
+});
+
+test('the same messages split the same way with the timestamps gone', () => {
+  const plain = SPACED.replace(/\[.*?\] Ramesh Office: /g, '');
+  assert.deepEqual(splitMessages(plain).map(parseBlock).map(({ name }) => name), ['ASHA RAO', 'Bina Shah']);
+});
+
+test('every timestamp format WhatsApp uses starts a new message', () => {
+  ['[04/11, 10:30] Asha:', '[11:03 pm, 4/11/2026] Asha R:', '[4/11/2026, 23:03] Asha:', '4/11/2026, 11:03 pm - Asha:', '04/11/26, 23:03 - Asha:'].forEach((stamp) => {
+    const blocks = splitMessages(`${stamp} PNR 7000000021\nName Bina\n${stamp} PNR 7000000022\nName Cara`);
+    assert.deepEqual(blocks.map(parseBlock).map(({ pnr }) => pnr), ['7000000021', '7000000022'], stamp);
+    assert.ok(!blocks.join().includes('Asha'), stamp);
+  });
+});
+
+test('a timestamp with no sender does not swallow the PNR label', () => {
+  assert.equal(parseBlock(splitMessages('[10:30] PNR: 7000000031\nName Bina')[0]).pnr, '7000000031');
+});
+
+test('spread-out fields with the name first stay with their own PNR', () => {
+  const text = 'Name Asha\n\nPNR 7000000041\n\nDOJ 05/11/2026\n\nName Bina\n\nPNR 7000000042\n\nDOJ 06/11/2026';
+  const [first, second] = splitMessages(text).map(parseBlock);
+  assert.deepEqual([first.name, first.pnr, first.date], ['Asha', '7000000041', '05/11/2026']);
+  assert.deepEqual([second.name, second.pnr, second.date], ['Bina', '7000000042', '06/11/2026']);
+});
