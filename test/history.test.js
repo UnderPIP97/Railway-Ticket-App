@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdit, normalizePriority, dashboardStats, filterRecords, groupByJourney, journeyTime, loadRecords, saveRecords, toSavedRecord } from '../src/history.js';
+import { applyEdit, normalizeDate, normalizePriority, toPickerDate, dashboardStats, filterRecords, groupByJourney, journeyTime, loadRecords, saveRecords, toSavedRecord } from '../src/history.js';
 
 const TODAY = new Date(2026, 10, 4, 15, 30);
 
@@ -171,4 +171,11 @@ test('records saved with the old priorities are converted when loaded', () => {
   const storage = fakeStorage();
   saveRecords([record('05/11/2026', { priority: 'Urgent' }), record('05/11/2026', { priority: 'Important' }), record('05/11/2026', { priority: 'Normal' })], storage);
   assert.deepEqual(loadRecords(storage).map(({ priority }) => priority), ['Must', 'Must', '']);
+});
+
+test('dates convert both ways for the manual date picker', () => {
+  assert.equal(toPickerDate('05/11/2026'), '2026-11-05');
+  assert.equal(normalizeDate('2026-11-05'), '05/11/2026');
+  assert.equal(toPickerDate(''), '');
+  assert.equal(normalizeDate(toPickerDate('30/11/2026')), '30/11/2026');
 });

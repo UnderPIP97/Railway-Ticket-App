@@ -7,7 +7,7 @@ import Dashboard from './Dashboard.jsx';
 import { DetectChips, TypedHint } from './ComposerParts.jsx';
 import { extractRecords } from './extract.js';
 import { TRAVEL_CLASSES, berthLabel } from './classes.js';
-import { applyEdit, isRecordsKey, loadRecords, saveRecords, toSavedRecord } from './history.js';
+import { applyEdit, isRecordsKey, loadRecords, normalizeDate, saveRecords, toPickerDate, toSavedRecord } from './history.js';
 import { applyPnrDetails, confirmTktUrl, fetchPnrDetails, isValidPnr, pnrErrorMessage, pnrStatusLine } from './pnr.js';
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -218,6 +218,11 @@ function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Each screen opens at its top, not wherever the last one was scrolled to
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view]);
+
   // Grow the message box to fit what was pasted, the CSS max-height caps it
   useEffect(() => {
     const box = composerRef.current;
@@ -289,10 +294,7 @@ function App() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
+    setFormData(prev => withEdit(prev, name, value));
   };
 
   const handleAddRecord = () => {
@@ -410,6 +412,14 @@ function App() {
     }
   };
 
+  // The form's date picker holds 2026-11-30. Lookups compare and fill 30/11/2026.
+  const updateManualForm = (change) => {
+    setFormData((prev) => {
+      const updated = change({ ...prev, date: normalizeDate(prev.date) });
+      return { ...updated, date: toPickerDate(updated.date) };
+    });
+  };
+
   const updateMultipleParsed = (rowId) => (change) => {
     setMultipleParsed(prev => prev && prev.map(item => item.rowId === rowId ? change(item) : item));
   };
@@ -494,7 +504,7 @@ function App() {
       [''], // Empty row
       ['ACM R  PCCM OFFICE  CSMT', '', '', '', '', `Date: ${currentDate}`],
       [''], // Empty row
-      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'No Of Berth', 'Destination', 'REQUEST FROM', ...(showImp ? ['IMP'] : [])]
+      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'Class/No. of Berth', 'Destination', 'REQUEST FROM', ...(showImp ? ['IMP'] : [])]
     ];
 
     // Add records
@@ -529,7 +539,7 @@ function App() {
       { wch: 12 }, // Date
       { wch: 20 }, // NAME
       { wch: 15 }, // PNR
-      { wch: 12 }, // No Of Berth
+      { wch: 18 }, // Class/No. of Berth
       { wch: 15 }, // Destination
       { wch: 18 }, // REQUEST FROM
       ...(showImp ? [{ wch: 8 }] : []) // IMP
@@ -641,7 +651,7 @@ function App() {
 
     doc.autoTable({
       startY: tableStartY,
-      head: [['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'No of Berth', 'Destination', 'Request From', ...(showImp ? ['IMP'] : [])]],
+      head: [['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'Class/No. of Berth', 'Destination', 'Request From', ...(showImp ? ['IMP'] : [])]],
       body: tableData,
       theme: 'grid',
       tableWidth: 257, // full usable width: 297 - 20L - 20R = 257mm
@@ -668,13 +678,13 @@ function App() {
         0: { halign: 'center', cellWidth: 19  },  // Sr-No
         1: { halign: 'center', cellWidth: 20  },  // TRAIN
         2: { halign: 'center', cellWidth: 28  },  // Date
-        3: { halign: 'left',   cellWidth: showImp ? 46 : 55 },  // NAME
+        3: { halign: 'left',   cellWidth: showImp ? 44 : 53 },  // NAME
         4: { halign: 'center', cellWidth: 32  },  // PNR
-        5: { halign: 'center', cellWidth: 22  },  // No of Berth
+        5: { halign: 'center', cellWidth: 26  },  // Class/No. of Berth
         6: { halign: 'left',   cellWidth: 28  },  // Destination
-        7: { halign: 'left',   cellWidth: showImp ? 42 : 53 },  // Request From
+        7: { halign: 'left',   cellWidth: showImp ? 40 : 51 },  // Request From
         ...(showImp ? { 8: { halign: 'center', cellWidth: 20 } } : {}),  // IMP
-        // Total either way: 19+20+28+32+22+28 = 149mm, plus 108mm across NAME, Request From and IMP = 257mm
+        // Total either way: 19+20+28+32+26+28 = 153mm, plus 104mm across NAME, Request From and IMP = 257mm
       },
       alternateRowStyles: {
         fillColor: [246, 244, 238],
@@ -744,7 +754,7 @@ function App() {
   ];
 
   const mustCount = listRecords.filter((record) => record.priority === 'Must').length;
-  const trainCount = new Set(listRecords.map((record) => record.train)).size;
+  const pendingCount = listRecords.filter((record) => !record.done).length;
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -853,7 +863,10 @@ function App() {
           <span className="brand-name">Rail Babu</span>
         </button>
         <div className="topbar-end">
-          <span className="office">PCCM · CSMT</span>
+          <div className="user-id">
+            <span className="user-name">Pravin Baria</span>
+            <span className="user-role">Chief Office Superintendent · PCCM, CSMT</span>
+          </div>
           <button className="nav-dash" aria-current={view === 'dashboard' ? 'page' : undefined} onClick={() => setView('dashboard')}>
             Dashboard
             {records.length > 0 && <b>{records.length}</b>}
@@ -895,9 +908,9 @@ function App() {
               <div className="intro">
                 <p className="greet in">{greeting}, Pravin</p>
                 <h1 className="title">
-                  {"What's the request?".split(' ').map((word, i) => (
+                  {'How Can I Help You Today'.split(' ').map((word, i) => (
                     <Fragment key={word}>
-                      <span className="word"><span className={i === 2 ? 'word-accent' : ''} style={{ '--w': i }}>{word}</span></span>{' '}
+                      <span className="word"><span style={{ '--w': i }}>{word}</span></span>{' '}
                     </Fragment>
                   ))}
                 </h1>
@@ -1012,9 +1025,9 @@ function App() {
               )}
 
               <div className="stats in" style={{ '--d': 4 }}>
-                <div className="stat stat--saffron"><b key={listRecords.length}>{listRecords.length}</b><span>Records</span></div>
-                <div className="stat stat--white"><b key={mustCount}>{mustCount}</b><span>Must</span></div>
-                <div className="stat stat--green"><b key={trainCount}>{trainCount}</b><span>Trains</span></div>
+                <div className="stat stat--saffron"><b key={listRecords.length}>{listRecords.length}</b><span>Total records</span></div>
+                <div className="stat stat--white"><b key={pendingCount}>{pendingCount}</b><span>Pending</span></div>
+                <div className="stat stat--green"><b key={mustCount}>{mustCount}</b><span>Importance: Must</span></div>
               </div>
 
               {listRecords.length > 0 ? RecordsSection() : (
@@ -1030,21 +1043,37 @@ function App() {
               <button className="btn-back" onClick={() => setView('chat')} aria-label="Back to AI Assist">←</button>
               <div>
                 <h1 className="title title--sm">Manual entry</h1>
-                <p className="greet">Fill in each ticket detail yourself.</p>
+                <p className="greet">Fetch the details from a PNR, or fill them in yourself.</p>
               </div>
             </section>
 
             <div className="card">
+              <label className="cell cell--wide">
+                <span className="cell-label">PNR Number</span>
+                <input
+                  type="text"
+                  name="pnr"
+                  className="mono"
+                  inputMode="numeric"
+                  value={formData.pnr}
+                  onChange={handleInputChange}
+                  placeholder="8246890298"
+                />
+              </label>
+              <PnrLookup
+                pnr={formData.pnr}
+                lookup={formData.lookup}
+                onFetch={() => fetchDetails(formData.pnr, updateManualForm)}
+              />
               <div className="cell-grid">
                 {[
                   { label: 'Passenger Name', name: 'name', placeholder: 'PRAMEELA RANI+1', wide: true },
                   { label: 'Train Number', name: 'train', placeholder: '18520', mono: true },
-                  { label: 'PNR Number', name: 'pnr', placeholder: '8246890298', mono: true },
                   { label: 'No. of Berth', name: 'noOfBerth', placeholder: '2' },
-                  { label: 'Destination', name: 'destination', placeholder: 'LTT-RJY' },
+                  { label: 'Destination', name: 'destination', placeholder: 'LTT-RJY', wide: true },
                   { label: 'Request From', name: 'requestFrom', placeholder: 'Secretary CR', wide: true },
                 ].map(({ label, name, placeholder, wide, mono }) => (
-                  <label className={`cell ${wide ? 'cell--wide' : ''}`} key={name}>
+                  <label className={`cell ${wide ? 'cell--wide' : ''} ${formData.flags?.[name] ? 'cell--check' : ''}`} key={name}>
                     <span className="cell-label">{label}</span>
                     <input
                       type="text"
@@ -1054,16 +1083,19 @@ function App() {
                       onChange={handleInputChange}
                       placeholder={placeholder}
                     />
+                    {formData.flags?.[name] && <span className="cell-note">{formData.flags[name]}</span>}
                   </label>
                 ))}
-                <label className="cell cell--wide">
+                <label className={`cell cell--wide ${formData.flags?.date ? 'cell--check' : ''}`}>
                   <span className="cell-label">Date</span>
                   <input type="date" name="date" value={formData.date} onChange={handleInputChange} />
+                  {formData.flags?.date && <span className="cell-note">{formData.flags.date}</span>}
                 </label>
               </div>
               <ClassSelect
                 value={formData.travelClass}
-                onChange={(value) => setFormData(prev => ({ ...prev, travelClass: value }))}
+                flag={formData.flags?.travelClass}
+                onChange={(value) => setFormData(prev => withEdit(prev, 'travelClass', value))}
               />
               <MustToggle
                 value={formData.priority}

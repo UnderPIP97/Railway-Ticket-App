@@ -31,9 +31,15 @@ export const saveRecords = (records, storage = window.localStorage) => {
 export const isRecordsKey = (key) => key === STORAGE_KEY;
 
 // The date picker on the manual form gives 2026-11-30, while messages read as 30/11/2026
-const normalizeDate = (date = '') => {
+export const normalizeDate = (date = '') => {
   const iso = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return iso ? `${iso[3]}/${iso[2]}/${iso[1]}` : date;
+};
+
+// The other way round, for showing a date in that picker
+export const toPickerDate = (date = '') => {
+  const parts = date.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : date;
 };
 
 // Only the details someone confirmed are kept. Warnings and PNR lookup replies stay behind.

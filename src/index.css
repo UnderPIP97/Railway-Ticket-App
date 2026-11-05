@@ -21,20 +21,19 @@
   --font: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --data: 'Geist Mono', ui-monospace, Menlo, Consolas, monospace;
 
-  /* Indian sunrise: saffron, navy and India green on warm white */
+  /* Institutional: navy on white and a soft neutral grey */
   color-scheme: light;
-  --saffron: #ff9933;
-  --green:   #138808;
+    --green:   #138808;
   --navy:    #14234f;
 
-  --page-base: #fffaf2;
-  --jali: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23b4641e' stroke-opacity='.055' stroke-width='1.2'%3E%3Cpath d='M28 4l7 17 17 7-17 7-7 17-7-17-17-7 17-7z'/%3E%3Ccircle cx='28' cy='28' r='5'/%3E%3Cpath d='M0 0l8 8M56 0l-8 8M0 56l8-8M56 56l-8-8'/%3E%3C/g%3E%3C/svg%3E");
-  --glow-1: rgba(255, 153, 51, 0.2);
-  --glow-2: rgba(19, 136, 8, 0.12);
-  --glow-3: rgba(255, 196, 77, 0.24);
-  --topbar-scrolled: rgba(255, 250, 242, 0.96);
+  --page-base: #f6f6f4;
+  --jali: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%2314234f' stroke-opacity='.028' stroke-width='1.2'%3E%3Cpath d='M28 4l7 17 17 7-17 7-7 17-7-17-17-7 17-7z'/%3E%3Ccircle cx='28' cy='28' r='5'/%3E%3Cpath d='M0 0l8 8M56 0l-8 8M0 56l8-8M56 56l-8-8'/%3E%3C/g%3E%3C/svg%3E");
+  --glow-1: rgba(20, 35, 79, 0.035);
+  --glow-2: rgba(20, 35, 79, 0.03);
+  --glow-3: rgba(20, 35, 79, 0.025);
+  --topbar-scrolled: rgba(246, 246, 244, 0.96);
 
-  --sky: linear-gradient(180deg, #fffaf0 0%, #fff1d6 34%, #ffdc9e 62%, #ffb95e 84%, #f9973a 100%);
+  --sky: linear-gradient(180deg, #f6f6f4 0%, #f1f0eb 70%, #ebe9e1 100%);
 
   --on-page:    #14234f;
   --on-page-2:  #525a78;
@@ -42,30 +41,29 @@
   --glass-line: rgba(255, 255, 255, 1);
 
   --surface:       #ffffff;
-  --surface-sunk:  #f8f4ec;
-  --surface-hover: #f0e9dc;
+  --surface-sunk:  #f1f1ee;
+  --surface-hover: #e8e8e4;
   --text-1: #14193a;
-  --text-2: #3e4562;
-  --text-3: #626a84;
+  --text-2: #434a63;
+  --text-3: #646b82;
   --text-4: #9a9fb0;
-  --line:   rgba(70, 45, 15, 0.11);
-  --accent: #c2410c;
-  --accent-soft: #fff0e0;
+  --line:   rgba(20, 35, 79, 0.1);
+  --accent: #14234f;
+  --accent-soft: #eceef4;
   --danger: #c81e1e;
   --danger-soft: #fdf1ef;
   --danger-line: #f6c9c3;
-  --focus-ring: 0 0 0 3px rgba(217, 72, 15, 0.2);
+  --focus-ring: 0 0 0 3px rgba(20, 35, 79, 0.18);
 
-  --btn-bg: #d9480f;
-  --btn-hover: #bf3f0d;
+  --btn-bg: #14234f;
+  --btn-hover: #0d1838;
   --btn-fg: #ffffff;
-  --btn-shadow: 0 1px 2px rgba(120, 45, 5, 0.3), 0 10px 22px rgba(217, 72, 15, 0.26);
-  --title-accent: linear-gradient(100deg, #c2410c, #ea6a0c);
+  --btn-shadow: 0 1px 2px rgba(13, 24, 56, 0.3), 0 8px 18px rgba(20, 35, 79, 0.2);
 
   --composer-radius: 26px;
-  --composer-shadow: 0 2px 4px rgba(90, 50, 10, 0.06), 0 22px 50px rgba(150, 80, 15, 0.18);
-  --composer-shadow-focus: 0 0 0 4px rgba(255, 153, 51, 0.2), 0 24px 56px rgba(150, 80, 15, 0.24);
-  --ring: conic-gradient(#ff9933, #ffd9a8 18%, #ffffff 30%, #bfe3b8 42%, #138808 52%, #bfe3b8 62%, #ffffff 74%, #ffd9a8 86%, #ff9933);
+  --composer-shadow: 0 1px 3px rgba(20, 35, 79, 0.08), 0 14px 34px rgba(20, 35, 79, 0.1);
+  --composer-shadow-focus: 0 0 0 4px rgba(20, 35, 79, 0.1), 0 18px 40px rgba(20, 35, 79, 0.14);
+  --ring: conic-gradient(#14234f, #9aa7c4 16%, #dfe3ec 32%, #dfe3ec 68%, #9aa7c4 86%, #14234f);
 
   --pass-bg: linear-gradient(125deg, #14234f 0%, #1e3a8a 62%, #155e75 100%);
   --on-pass:   #ffffff;
@@ -73,7 +71,7 @@
 
   --pip-off:  rgba(255, 255, 255, 0.24);
   --pip-on:   #7ee0a0;
-  --pip-warn: #ffc56b;
+  --pip-warn: #f3cf8e;
 
   --train-body:   #ffffff;
   --train-stripe: #1746b8;
@@ -82,10 +80,10 @@
   --train-door:   #d5ddea;
   --train-skirt:  #39435f;
   --train-wheel:  #0d1635;
-  --train-light:  rgba(255, 244, 190, 0.8);
+  --train-light:  rgba(255, 244, 190, 0.5);
   --sleeper:      rgba(20, 35, 79, 0.42);
 
-  --shadow-card: 0 0 0 1px rgba(90, 50, 10, 0.05), 0 2px 4px rgba(90, 50, 10, 0.05), 0 20px 46px rgba(150, 80, 15, 0.14);
+  --shadow-card: 0 0 0 1px rgba(20, 35, 79, 0.06), 0 1px 3px rgba(20, 35, 79, 0.06), 0 10px 26px rgba(20, 35, 79, 0.07);
   --shadow-dock: 0 2px 6px rgba(20, 35, 79, 0.25), 0 20px 44px rgba(20, 35, 79, 0.38);
   --dock-bg:     #14234f;
 }
@@ -117,7 +115,7 @@ button { font-family: inherit; }
   flex-direction: column;
 }
 
-/* Warm page with a faint jali lattice and glows drifting behind it */
+/* Warm white page with a barely visible jali lattice */
 .page-bg {
   position: fixed;
   inset: 0;
@@ -201,9 +199,18 @@ button { font-family: inherit; }
   color: var(--on-page);
 }
 
-.office {
+.user-id { text-align: right; line-height: 1.25; }
+
+.user-name {
+  display: block;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--on-page);
+}
+
+.user-role {
+  display: block;
+  font-size: 12px;
   color: var(--on-page-2);
 }
 
@@ -255,7 +262,7 @@ button { font-family: inherit; }
 
 .title {
   margin-top: var(--space-1);
-  font-size: clamp(34px, 9.4vw, 48px);
+  font-size: clamp(28px, 7.4vw, 38px);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.04em;
@@ -278,18 +285,11 @@ button { font-family: inherit; }
   animation: word-up 0.7s var(--ease-out) calc(120ms + var(--w) * 90ms) both;
 }
 
-.word-accent {
-  background: var(--title-accent);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
 /* Sunrise scene: sun, birds, two layers of monuments, the running train */
 .scene {
-  --u: 0.72; /* screen pixels per unit of the train drawing */
+  --u: 0.66; /* screen pixels per unit of the train drawing */
   position: relative;
-  height: 136px;
+  height: 88px;
   margin-top: var(--space-1);
   overflow: hidden;
 }
@@ -298,29 +298,29 @@ button { font-family: inherit; }
   position: absolute;
   right: 11%;
   bottom: 2px;
-  width: 112px;
-  height: 112px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
-  background: radial-gradient(circle, #fff6d0 0%, #ffe28a 42%, #ffc34d 72%, rgba(255, 175, 60, 0) 73%);
+  background: radial-gradient(circle, #f7f1e2 0%, #f1e6cb 50%, #e9d9b6 72%, rgba(233, 217, 182, 0) 73%);
   animation: sun-rise 1.6s var(--ease-out) both;
 }
 
 .scene-rays {
   position: absolute;
   inset: -34%;
-  color: #ffb648;
+  color: #dfcfae;
   fill: currentColor;
-  opacity: 0.75;
+  opacity: 0.5;
   animation: spin 42s linear infinite;
 }
 
 .scene-birds {
   position: absolute;
-  top: 8px;
+  top: 2px;
   left: 0;
-  width: 72px;
+  width: 48px;
   color: var(--navy);
-  opacity: 0.62;
+  opacity: 0.3;
   animation: birds 24s linear infinite;
 }
 
@@ -335,26 +335,26 @@ button { font-family: inherit; }
 
 .scene-city--far {
   bottom: 10px;
-  --mon-cut: #ffc980;
-  color: #e88a35;
-  opacity: 0.3;
+  --mon-cut: #eeede7;
+  color: #8a8f9e;
+  opacity: 0.16;
   animation: city 90s linear infinite;
 }
 
-.scene-city--far svg { width: 850px; height: 75px; }
+.scene-city--far svg { width: 567px; height: 50px; }
 
 .scene-city--near {
   bottom: 9px;
-  --mon-cut: #ffd089;
+  --mon-cut: #efeee8;
   color: var(--navy);
-  opacity: 0.32;
+  opacity: 0.17;
   animation: city 48s linear infinite;
 }
 
-.scene-city--near svg { width: 1247px; height: 110px; }
+.scene-city--near svg { width: 816px; height: 72px; }
 
 .m-cut { fill: var(--mon-cut); }
-.m-flag { fill: var(--btn-bg); }
+.m-flag { fill: currentColor; }
 
 /* The track rushes past. The layer is one repeat wider than the scene and slides by
    exactly one repeat, so the loop can't be seen */
@@ -463,7 +463,7 @@ button { font-family: inherit; }
   transform: translateY(-2px);
 }
 
-/* Saffron and green light travelling around the edge of the box */
+/* A quiet light travelling around the edge of the box */
 .composer-shell::before {
   content: '';
   position: absolute;
@@ -605,12 +605,12 @@ button { font-family: inherit; }
 
 .tool--paste {
   font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--navy);
+  background: #eef0f5;
   box-shadow: none;
 }
 
-.tool--paste:hover { color: var(--accent); background: #ffe6cc; }
+.tool--paste:hover { color: var(--navy); background: #e3e7ef; }
 
 /* Round send button, pulses once there is something to read */
 .send {
@@ -643,7 +643,7 @@ button { font-family: inherit; }
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--saffron);
+  box-shadow: 0 0 0 2px var(--navy);
   animation: pulse 1.8s var(--ease-out) infinite;
 }
 
@@ -673,10 +673,10 @@ button { font-family: inherit; }
   font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
-  color: #7a4100;
-  background: #fff6e5;
+  color: #7a4f00;
+  background: #fbf5e6;
   border-radius: var(--radius-control);
-  box-shadow: inset 0 0 0 1px #f2c063;
+  box-shadow: inset 0 0 0 1px #e6cf9e;
 }
 
 .parse-err {
@@ -832,7 +832,7 @@ button { font-family: inherit; }
   position: absolute;
   top: 0; left: 0; right: 0;
   height: 4px;
-  background: linear-gradient(90deg, var(--saffron) 0 33.3%, #ffffff 33.3% 66.6%, var(--green) 66.6%);
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .pass-head {
@@ -1022,20 +1022,21 @@ button { font-family: inherit; }
   min-height: 48px;
   font-size: 15px;
   font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--navy);
+  background: #eef0f5;
   border: none;
   border-radius: 14px;
   cursor: pointer;
   transition: background-color 0.16s ease, transform 0.14s var(--ease-out);
 }
 
-.btn-add-one:hover:not(:disabled) { background: #ffe6cc; }
+.btn-add-one:hover:not(:disabled) { background: #e3e7ef; }
 .btn-add-one:active:not(:disabled) { transform: scale(0.98); }
 .btn-add-one:disabled { opacity: 0.6; cursor: progress; }
 
 /* Asks an outside service about this PNR, so it is a quiet choice and not part of the form */
 .pnr-lookup { margin: var(--space-1) 0 var(--space-3); }
+.card > .cell + .pnr-lookup { margin-top: var(--space-2); }
 
 .pnr-fetch {
   display: inline-flex;
@@ -1148,14 +1149,14 @@ button { font-family: inherit; }
 
 .cell--missing { background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger-line); }
 
-.cell--check { background: #fff6e5; box-shadow: inset 0 0 0 1px #f2c063; }
+.cell--check { background: #fbf5e6; box-shadow: inset 0 0 0 1px #e6cf9e; }
 
 .cell-note {
   display: block;
   margin-top: 2px;
   font-size: 12px;
   font-weight: 600;
-  color: #9a5200;
+  color: #7a4f00;
 }
 
 .segment-label em {
@@ -1164,7 +1165,7 @@ button { font-family: inherit; }
   color: var(--danger);
 }
 
-.segment-label em.segment-warn { color: #9a5200; }
+.segment-label em.segment-warn { color: #7a4f00; }
 
 /* Class: one tap to pick, four across on phones and all eight on wider screens */
 .class-grid {
@@ -1177,7 +1178,7 @@ button { font-family: inherit; }
 }
 
 .class-grid--missing { background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger-line); }
-.class-grid--check { background: #fff6e5; box-shadow: inset 0 0 0 1px #f2c063; }
+.class-grid--check { background: #fbf5e6; box-shadow: inset 0 0 0 1px #e6cf9e; }
 
 .class-option {
   min-height: 42px;
@@ -1443,9 +1444,9 @@ button { font-family: inherit; }
   height: 3px;
 }
 
-.stat--saffron::before { background: var(--saffron); }
+.stat--saffron::before { background: var(--navy); }
 .stat--white::before   { background: var(--navy); }
-.stat--green::before   { background: var(--green); }
+.stat--green::before   { background: var(--navy); }
 
 .stat b {
   display: block;
@@ -1531,8 +1532,8 @@ button { font-family: inherit; }
 .btn-excel:active,
 .btn-pdf:active { transform: scale(0.95); }
 
-.btn-excel { color: #fff; background: var(--green); }
-.btn-pdf { color: #fff; background: var(--btn-bg); }
+.btn-excel { color: var(--navy); background: #fff; }
+.btn-pdf { color: var(--navy); background: #dfe3ec; }
 
 /* ─── TOAST ─────────────────────────────────────────────── */
 .toast {
@@ -1911,8 +1912,9 @@ button { font-family: inherit; }
   min-height: 44px;
 }
 
-@media (max-width: 459px) {
-  .office { display: none; }
+/* The greeting already says who it is, and phones need the room */
+@media (max-width: 639px) {
+  .user-id { display: none; }
 }
 
 /* ─── RESPONSIVE ────────────────────────────────────────── */
@@ -1921,9 +1923,9 @@ button { font-family: inherit; }
   .topbar { padding-left: var(--space-6); padding-right: var(--space-6); }
   .intro { padding-top: 40px; }
   .composer { min-height: 124px; }
-  .scene { --u: 1.1; height: 168px; }
-  .scene-sun { width: 140px; height: 140px; }
-  .scene-city--near svg { width: 1587px; height: 140px; }
-  .scene-city--far svg { width: 1077px; height: 95px; }
-  .scene-birds { width: 90px; }
+  .scene { --u: 0.95; height: 108px; }
+  .scene-sun { width: 88px; height: 88px; }
+  .scene-city--near svg { width: 1044px; height: 92px; }
+  .scene-city--far svg { width: 704px; height: 62px; }
+  .scene-birds { width: 60px; }
 }

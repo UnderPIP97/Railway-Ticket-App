@@ -29,5 +29,5 @@ export const normalizeClass = (value) => findClass(value)?.code || '';
 
 export const classInText = (code, text) => Boolean(CLASS_PATTERNS[code]?.test(text));
 
-// The exports keep their one "No of Berth" column, written like 3A-2
+// The exports keep one "Class/No. of Berth" column, written like 3A-2
 export const berthLabel = ({ travelClass, noOfBerth }) => [travelClass, noOfBerth].filter(Boolean).join('-');
