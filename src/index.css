@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Geist+Mono:wght@500;600&display=swap');
 
 /* ─── TOKENS ────────────────────────────────────────────── */
 :root {
@@ -16,9 +16,8 @@
 
   --ease-out:    cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  --font: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --data: 'Geist Mono', ui-monospace, Menlo, Consolas, monospace;
 
   /* Institutional: navy on white and a soft neutral grey */
@@ -65,7 +64,7 @@
   --composer-shadow-focus: 0 0 0 4px rgba(20, 35, 79, 0.1), 0 18px 40px rgba(20, 35, 79, 0.14);
   --ring: conic-gradient(#14234f, #9aa7c4 16%, #dfe3ec 32%, #dfe3ec 68%, #9aa7c4 86%, #14234f);
 
-  --pass-bg: linear-gradient(125deg, #14234f 0%, #1e3a8a 62%, #155e75 100%);
+  --pass-bg: linear-gradient(125deg, #14234f 0%, #1e3a8a 70%, #1c357c 100%);
   --on-pass:   #ffffff;
   --on-pass-2: rgba(255, 255, 255, 0.78);
 
@@ -129,28 +128,24 @@ button { font-family: inherit; }
   width: 620px;
   height: 620px;
   border-radius: 50%;
-  will-change: transform;
 }
 
 .page-bg span:nth-child(1) {
   top: 34%;
   left: calc(50% - 620px);
   background: radial-gradient(circle, var(--glow-1), transparent 68%);
-  animation: drift-a 13s ease-in-out infinite alternate;
 }
 
 .page-bg span:nth-child(2) {
   bottom: -220px;
   right: calc(50% - 620px);
   background: radial-gradient(circle, var(--glow-2), transparent 68%);
-  animation: drift-b 17s ease-in-out infinite alternate;
 }
 
 .page-bg span:nth-child(3) {
   top: 56%;
   left: calc(50% - 310px);
   background: radial-gradient(circle, var(--glow-3), transparent 68%);
-  animation: drift-a 21s ease-in-out infinite alternate-reverse;
 }
 
 .topbar {
@@ -222,7 +217,7 @@ button { font-family: inherit; }
   padding: 0 var(--space-4) 128px;
 }
 
-.sheet--slide { animation: slide-in 0.46s var(--ease-out) both; }
+.sheet--slide { animation: slide-in 0.32s var(--ease-out) both; }
 
 .card {
   background: var(--surface);
@@ -232,7 +227,7 @@ button { font-family: inherit; }
 }
 
 /* Entrance cascade, each piece sets its own --d */
-.in { animation: rise 0.6s var(--ease-out) calc(var(--d, 0) * 80ms) both; }
+.in { animation: rise 0.42s var(--ease-out) calc(var(--d, 0) * 60ms) both; }
 
 /* ─── HERO ──────────────────────────────────────────────── */
 .hero {
@@ -463,7 +458,7 @@ button { font-family: inherit; }
   transform: translateY(-2px);
 }
 
-/* A quiet light travelling around the edge of the box */
+/* A light round the edge of the box, which travels only while a message is being read */
 .composer-shell::before {
   content: '';
   position: absolute;
@@ -474,10 +469,10 @@ button { font-family: inherit; }
   aspect-ratio: 1;
   margin: -100% 0 0 -100%;
   background: var(--ring);
-  animation: spin 5s linear infinite;
+  animation: spin 0.8s linear infinite paused;
 }
 
-.composer-shell.is-reading::before { animation-duration: 0.8s; }
+.composer-shell.is-reading::before { animation-play-state: running; }
 
 .composer-inner {
   position: relative;
@@ -506,27 +501,7 @@ button { font-family: inherit; }
   color: var(--text-1);
 }
 
-.typed-hint {
-  position: absolute;
-  top: 18px;
-  left: 20px;
-  right: 20px;
-  pointer-events: none;
-  font-size: 17px;
-  line-height: 1.5;
-  letter-spacing: -0.01em;
-  color: var(--text-3);
-}
-
-.typed-hint i {
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-left: 2px;
-  vertical-align: -0.16em;
-  background: var(--btn-bg);
-  animation: caret 1s steps(2, jump-none) infinite;
-}
+.composer::placeholder { color: var(--text-3); }
 
 /* One chip per field, each lights up the moment it is recognised */
 .detect {
@@ -562,7 +537,7 @@ button { font-family: inherit; }
   font-weight: 600;
   color: #0f6b06;
   background: #e9f6e6;
-  animation: chip-on 0.42s var(--ease-spring);
+  animation: chip-on 0.42s var(--ease-out);
 }
 
 .chip.on i { background: var(--green); opacity: 1; }
@@ -572,7 +547,7 @@ button { font-family: inherit; }
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
-  animation: chip-on 0.42s var(--ease-spring);
+  animation: chip-on 0.42s var(--ease-out);
 }
 
 .composer-tools {
@@ -597,7 +572,7 @@ button { font-family: inherit; }
   border-radius: var(--radius-pill);
   box-shadow: inset 0 0 0 1px var(--line);
   cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease, transform 0.18s var(--ease-spring);
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.18s var(--ease-out);
 }
 
 .tool:hover { color: var(--text-1); background: var(--surface-sunk); transform: translateY(-1px); }
@@ -627,7 +602,7 @@ button { font-family: inherit; }
   border: none;
   border-radius: 50%;
   cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease, transform 0.2s var(--ease-spring);
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.2s var(--ease-out);
 }
 
 .send svg { transition: transform 0.2s var(--ease-out); }
@@ -636,7 +611,7 @@ button { font-family: inherit; }
 .send:hover:not(:disabled) svg { transform: translateY(-2px); }
 .send:active:not(:disabled) { transform: scale(0.9); }
 
-.send.is-ready { animation: chip-on 0.42s var(--ease-spring); }
+.send.is-ready { animation: chip-on 0.42s var(--ease-out); }
 
 .send.is-ready::after {
   content: '';
@@ -644,7 +619,7 @@ button { font-family: inherit; }
   inset: 0;
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--navy);
-  animation: pulse 1.8s var(--ease-out) infinite;
+  animation: pulse 1.8s var(--ease-out) both;
 }
 
 .send:disabled {
@@ -748,6 +723,8 @@ button { font-family: inherit; }
 
 .btn-back {
   flex: none;
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
   font-size: 18px;
@@ -755,9 +732,9 @@ button { font-family: inherit; }
   background: var(--glass);
   border: none;
   border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(90, 50, 10, 0.16);
+  box-shadow: 0 1px 3px rgba(20, 35, 79, 0.16);
   cursor: pointer;
-  transition: transform 0.16s var(--ease-spring), background-color 0.16s ease;
+  transition: transform 0.16s var(--ease-out), background-color 0.16s ease;
 }
 
 .btn-back:hover { background: var(--glass-line); transform: translateX(-3px); }
@@ -788,18 +765,18 @@ button { font-family: inherit; }
 .ticket {
   position: relative;
   margin-top: var(--space-4);
-  filter: drop-shadow(0 18px 28px rgba(37, 99, 235, 0.26));
+  filter: drop-shadow(0 18px 28px rgba(20, 35, 79, 0.24));
   scroll-margin-top: 68px;
 }
 
 /* Unfolds downward like paper coming out of a printer */
 .ticket--print {
   transform-origin: top center;
-  animation: unfold 0.7s var(--ease-out) calc(var(--t, 0) * 110ms) both;
+  animation: unfold 0.44s var(--ease-out) calc(var(--t, 0) * 90ms) both;
 }
 
 .ticket--print .cell {
-  animation: cell-in 0.46s var(--ease-spring) calc(260ms + var(--i, 0) * 45ms) both;
+  animation: cell-in 0.3s var(--ease-out) calc(160ms + var(--i, 0) * 30ms) both;
 }
 
 .pass {
@@ -817,14 +794,14 @@ button { font-family: inherit; }
     radial-gradient(circle 10px at 100% 100%, transparent 97%, #000) right / 51% 100% no-repeat;
 }
 
-/* A shine crosses the pass every few seconds */
+/* A shine crosses the pass once, as it prints */
 .pass::after {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
   background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.24) 50%, transparent 62%);
-  animation: sheen-loop 4.6s var(--ease-in-out) 0.5s infinite;
+  animation: sheen-loop 4.6s var(--ease-in-out) 0.5s both;
 }
 
 .pass::before {
@@ -892,7 +869,7 @@ button { font-family: inherit; }
 
 .pips i.on {
   background: currentColor;
-  animation: pip 0.42s var(--ease-spring) calc(300ms + var(--p) * 70ms) both;
+  animation: pip 0.3s var(--ease-out) calc(200ms + var(--p) * 45ms) both;
 }
 
 .route {
@@ -1036,7 +1013,8 @@ button { font-family: inherit; }
 
 /* Asks an outside service about this PNR, so it is a quiet choice and not part of the form */
 .pnr-lookup { margin: var(--space-1) 0 var(--space-3); }
-.card > .cell + .pnr-lookup { margin-top: var(--space-2); }
+.cell-grid + .pnr-lookup { margin-top: var(--space-2); }
+.class-grid + .cell-grid { margin-top: var(--space-2); }
 
 .pnr-fetch {
   display: inline-flex;
@@ -1097,7 +1075,7 @@ button { font-family: inherit; }
   background: var(--surface-sunk);
   border-radius: var(--radius-control);
   cursor: text;
-  transition: background-color 0.16s ease, box-shadow 0.16s ease, transform 0.2s var(--ease-spring);
+  transition: background-color 0.16s ease, box-shadow 0.16s ease, transform 0.2s var(--ease-out);
 }
 
 .cell--wide { grid-column: 1 / -1; }
@@ -1145,7 +1123,9 @@ button { font-family: inherit; }
   font-variant-numeric: tabular-nums;
 }
 
-.cell input::placeholder { color: var(--text-4); font-weight: 400; }
+.cell input::placeholder { color: var(--text-3); font-weight: 400; }
+/* A hint is never written in the data face, so it can't pass for a typed value */
+.cell input.mono::placeholder { font-family: var(--font); letter-spacing: normal; }
 
 .cell--missing { background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger-line); }
 
@@ -1190,7 +1170,7 @@ button { font-family: inherit; }
   border: none;
   border-radius: 9px;
   cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease, transform 0.18s var(--ease-spring);
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.18s var(--ease-out);
 }
 
 .class-option:hover { background: var(--surface-hover); }
@@ -1200,7 +1180,7 @@ button { font-family: inherit; }
   font-weight: 600;
   color: #fff;
   background: var(--navy);
-  animation: chip-on 0.36s var(--ease-spring);
+  animation: chip-on 0.36s var(--ease-out);
 }
 
 /* Priority: thumb slides between options */
@@ -1262,7 +1242,7 @@ button { font-family: inherit; }
   height: 18px;
   background: #ffffff;
   border-radius: 50%;
-  transition: transform 0.2s var(--ease-spring);
+  transition: transform 0.2s var(--ease-out);
 }
 
 .must-toggle[aria-checked='true'] .must-switch { background: var(--danger); }
@@ -1280,6 +1260,16 @@ button { font-family: inherit; }
 }
 
 .rec-head h2 { display: inline-flex; align-items: baseline; gap: var(--space-2); }
+
+.rec-head-actions { display: flex; align-items: center; gap: var(--space-2); }
+.link-strong { color: var(--on-page); font-weight: 600; }
+
+.rec-order-note {
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-1);
+  font-size: 13px;
+  color: var(--text-3);
+}
 
 .rec-count {
   font-size: 15px;
@@ -1301,7 +1291,7 @@ button { font-family: inherit; }
   align-items: flex-start;
   gap: var(--space-3);
   padding: 14px var(--space-1) 14px var(--space-4);
-  animation: stub-in 0.56s var(--ease-spring) 0.1s both;
+  animation: stub-in 0.32s var(--ease-out) 0.06s both;
 }
 
 .stub + .stub { border-top: 1px solid var(--line); }
@@ -1391,7 +1381,7 @@ button { font-family: inherit; }
   width: 40px;
   height: 44px;
   font-size: 12px;
-  color: var(--text-4);
+  color: var(--text-3);
   background: none;
   border: none;
   border-radius: 50%;
@@ -1399,7 +1389,8 @@ button { font-family: inherit; }
   transition: color 0.16s ease, background-color 0.16s ease, transform 0.14s var(--ease-out);
 }
 
-.stub-edit:hover { color: var(--navy); background: var(--surface-sunk); }
+.stub-edit:hover:not(:disabled) { color: var(--navy); background: var(--surface-sunk); }
+.stub-edit:disabled { opacity: 0.35; cursor: default; }
 .stub-del:hover { color: var(--danger); background: var(--danger-soft); }
 .stub-edit:active,
 .stub-del:active { transform: scale(0.9); }
@@ -1419,6 +1410,26 @@ button { font-family: inherit; }
 }
 
 .edit-dialog::backdrop { background: rgba(13, 22, 53, 0.5); }
+.edit-dialog:focus { outline: none; }
+
+.pass-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -4px -4px -4px auto;
+  color: var(--on-pass);
+  background: rgba(255, 255, 255, 0.16);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.pass-close:hover { background: rgba(255, 255, 255, 0.26); }
+
+.nowrap { white-space: nowrap; }
 
 /* Live counts under the composer */
 .stats {
@@ -1434,19 +1445,8 @@ button { font-family: inherit; }
   padding: 14px 14px 12px;
   background: var(--surface);
   border-radius: 16px;
-  box-shadow: 0 0 0 1px rgba(90, 50, 10, 0.05), 0 2px 8px rgba(150, 80, 15, 0.08);
+  box-shadow: 0 0 0 1px rgba(20, 35, 79, 0.06), 0 2px 8px rgba(20, 35, 79, 0.06);
 }
-
-.stat::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 3px;
-}
-
-.stat--saffron::before { background: var(--navy); }
-.stat--white::before   { background: var(--navy); }
-.stat--green::before   { background: var(--navy); }
 
 .stat b {
   display: block;
@@ -1456,7 +1456,7 @@ button { font-family: inherit; }
   letter-spacing: -0.03em;
   color: var(--navy);
   font-variant-numeric: tabular-nums;
-  animation: bump 0.5s var(--ease-spring);
+  animation: bump 0.5s var(--ease-out);
 }
 
 .stat span {
@@ -1481,7 +1481,7 @@ button { font-family: inherit; }
   right: var(--space-3);
   bottom: max(var(--space-3), env(safe-area-inset-bottom));
   z-index: 60;
-  animation: dock 0.62s var(--ease-spring) both;
+  animation: dock 0.36s var(--ease-out) both;
 }
 
 .action-bar-inner {
@@ -1507,7 +1507,7 @@ button { font-family: inherit; }
   line-height: 1;
   color: #fff;
   font-variant-numeric: tabular-nums;
-  animation: bump 0.6s var(--ease-spring);
+  animation: bump 0.6s var(--ease-out);
 }
 
 .action-label { font-size: 14px; color: rgba(255, 255, 255, 0.7); }
@@ -1523,7 +1523,7 @@ button { font-family: inherit; }
   border: none;
   border-radius: 10px;
   cursor: pointer;
-  transition: background-color 0.16s ease, transform 0.16s var(--ease-spring);
+  transition: background-color 0.16s ease, transform 0.16s var(--ease-out);
 }
 
 .btn-excel:hover,
@@ -1556,6 +1556,28 @@ button { font-family: inherit; }
   box-shadow: 0 6px 16px rgba(30, 58, 138, 0.3);
   animation: toast 2.4s var(--ease-out) both;
 }
+
+.toast--undo {
+  padding-right: 6px;
+  animation-duration: 6s;
+}
+
+.toast-undo {
+  min-height: 32px;
+  margin-left: var(--space-1);
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  border: none;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.toast-undo:hover { background: rgba(255, 255, 255, 0.26); }
 
 .toast-check {
   width: 20px;
@@ -1605,16 +1627,6 @@ button { font-family: inherit; }
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
-
-@keyframes drift-a {
-  from { transform: translate3d(-60px, -20px, 0) scale(0.95); }
-  to   { transform: translate3d(110px, 70px, 0) scale(1.2); }
-}
-
-@keyframes drift-b {
-  from { transform: translate3d(70px, 0, 0) scale(1.1); }
-  to   { transform: translate3d(-110px, 80px, 0) scale(0.92); }
-}
 
 @keyframes city { to { transform: translateX(-50%); } }
 
@@ -1718,8 +1730,6 @@ button { font-family: inherit; }
   100% { opacity: 0; transform: translateY(-10px) scale(0.96); }
 }
 
-@keyframes caret { to { opacity: 0; } }
-
 @keyframes chip-on {
   0%   { transform: scale(0.82); }
   100% { transform: scale(1); }
@@ -1815,7 +1825,7 @@ button { font-family: inherit; }
   color: var(--text-1);
 }
 
-.dash-search input::placeholder { color: var(--text-4); }
+.dash-search input::placeholder { color: var(--text-3); }
 
 .dash-filters {
   display: flex;
@@ -1895,7 +1905,7 @@ button { font-family: inherit; }
   color: transparent;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px var(--text-4);
-  transition: background-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease, transform 0.2s var(--ease-spring);
+  transition: background-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease, transform 0.2s var(--ease-out);
 }
 
 .done-toggle:hover span { box-shadow: inset 0 0 0 1.5px var(--green); }

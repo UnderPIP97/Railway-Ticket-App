@@ -4,10 +4,11 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import TrainScene from './Scene.jsx';
 import Dashboard from './Dashboard.jsx';
-import { DetectChips, TypedHint } from './ComposerParts.jsx';
+import { DetectChips } from './ComposerParts.jsx';
 import { extractRecords } from './extract.js';
 import { TRAVEL_CLASSES, berthLabel } from './classes.js';
-import { applyEdit, isRecordsKey, loadRecords, normalizeDate, saveRecords, toPickerDate, toSavedRecord } from './history.js';
+import { addByJourney, applyEdit, isListInJourneyOrder, isRecordsKey, loadRecords, moveInList, normalizeDate, saveRecords, sortListByJourney, toPickerDate, toSavedRecord } from './history.js';
+import { STATEMENT_HEAD, statementRows, statementTitleImage } from './statement.js';
 import { applyPnrDetails, confirmTktUrl, fetchPnrDetails, isValidPnr, pnrErrorMessage, pnrStatusLine } from './pnr.js';
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -25,6 +26,12 @@ const ClipboardIcon = () => (
   </svg>
 );
 
+const ChevronIcon = ({ up }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} />
+  </svg>
+);
+
 const PencilIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 20h9" />
@@ -35,6 +42,12 @@ const PencilIcon = () => (
 const CloseIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
     <path d="M18 6L6 18M6 6l12 12" />
+  </svg>
+);
+
+const BackIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M19 12H5M11 18l-6-6 6-6" />
   </svg>
 );
 
@@ -129,18 +142,115 @@ function PnrLookup({ pnr, lookup, onFetch }) {
   );
 }
 
-// A native dialog handles keyboard focus and the Esc key
+// Every screen shows a record's fields in this one order: the PNR first, since it can fill
+// the rest, then the order of the exported sheet
+const RECORD_FIELDS = [
+  { label: 'PNR Number', field: 'pnr', mono: true, wide: true, numeric: true, hint: '10 digits' },
+  { label: 'Train Number', field: 'train', mono: true, numeric: true, hint: 'e.g. 12105' },
+  { label: 'Date', field: 'date', mono: true, date: true },
+  { label: 'Passenger Name', field: 'name', wide: true, hint: 'As on the ticket' },
+  { label: 'Class', field: 'travelClass', picker: true },
+  { label: 'No. of Berth', field: 'noOfBerth', numeric: true, hint: 'e.g. 2' },
+  { label: 'Destination', field: 'destination', hint: 'e.g. CSMT-NGP' },
+  // Request From is the official's position; Initial is the person who asked. Both optional.
+  { label: 'Request From', field: 'requestFrom', optional: true, hint: 'e.g. Secy CR' },
+  { label: 'Initial', field: 'requestInitial', optional: true, hint: 'e.g. J' },
+];
+
+const MANDATORY_FIELDS = Object.fromEntries(
+  RECORD_FIELDS.filter(({ optional }) => !optional).map(({ field, label }) => [field, label])
+);
+
+const EMPTY_FORM = {
+  train: '',
+  date: '',
+  name: '',
+  pnr: '',
+  travelClass: '',
+  noOfBerth: '',
+  destination: '',
+  requestFrom: '',
+  requestInitial: '',
+  priority: ''
+};
+
+const isBlank = (value) => !String(value ?? '').trim();
+
+// "Secy CR · J": the position and the initial of who asked, whichever are given
+const requestLabel = ({ requestFrom, requestInitial }) => [requestFrom, requestInitial].filter(Boolean).join(' · ');
+
+// A date the picker can't show, such as "30 Nov", stays as text so it isn't lost
+const isPickerDate = (date) => !date || /^\d{2}\/\d{2}\/\d{4}$/.test(date);
+
+function FieldCell({ spec, item, index, showRequired, onEdit }) {
+  const { label, field, wide, mono, numeric, optional, hint, date } = spec;
+  const value = item[field] ?? '';
+  const missing = showRequired && !optional && isBlank(value);
+  const flag = !isBlank(value) && item.flags?.[field];
+  const inputProps = {
+    name: field,
+    className: mono ? 'mono' : '',
+    'aria-required': !optional,
+    'aria-invalid': missing || undefined,
+  };
+  return (
+    <label className={`cell ${wide ? 'cell--wide' : ''} ${missing ? 'cell--missing' : flag ? 'cell--check' : ''}`} style={{ '--i': index }}>
+      <span className="cell-label">{label}{missing && <em>Required</em>}</span>
+      {date && isPickerDate(value) ? (
+        <input {...inputProps} type="date" value={toPickerDate(value)} onChange={(e) => onEdit(field, normalizeDate(e.target.value))} />
+      ) : (
+        <input
+          {...inputProps}
+          type="text"
+          inputMode={numeric ? 'numeric' : undefined}
+          placeholder={hint}
+          value={value}
+          onChange={(e) => onEdit(field, e.target.value)}
+        />
+      )}
+      {flag && <span className="cell-note">{flag}</span>}
+    </label>
+  );
+}
+
+// The PNR and its lookup, then the details, with Class and No. of Berth together as they export
+function RecordFields({ item, onEdit, onFetch, showRequired }) {
+  const pickerAt = RECORD_FIELDS.findIndex(({ picker }) => picker);
+  const cell = (spec, index) => (
+    <FieldCell key={spec.field} spec={spec} item={item} index={index} showRequired={showRequired} onEdit={onEdit} />
+  );
+  return (
+    <>
+      <div className="cell-grid">{cell(RECORD_FIELDS[0], 0)}</div>
+      <PnrLookup pnr={item.pnr} lookup={item.lookup} onFetch={onFetch} />
+      <div className="cell-grid">{RECORD_FIELDS.slice(1, pickerAt).map((spec, i) => cell(spec, i + 1))}</div>
+      <ClassSelect
+        required={showRequired}
+        value={item.travelClass}
+        flag={item.flags?.travelClass}
+        onChange={(value) => onEdit('travelClass', value)}
+      />
+      <div className="cell-grid">{RECORD_FIELDS.slice(pickerAt + 1).map((spec, i) => cell(spec, pickerAt + 1 + i))}</div>
+    </>
+  );
+}
+
+// A native dialog handles keyboard focus and the Esc key. It opens with nothing selected,
+// so a stray Enter can't fire the PNR lookup.
 function EditDialog({ onCancel, children }) {
   const dialogRef = useRef(null);
   useEffect(() => {
     dialogRef.current.showModal();
+    dialogRef.current.focus();
   }, []);
   return (
     <dialog
       ref={dialogRef}
       className="edit-dialog"
       aria-label="Edit record"
+      tabIndex={-1}
       onCancel={(e) => { e.preventDefault(); onCancel(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}
     >
       <div className="ticket">{children}</div>
     </dialog>
@@ -149,17 +259,9 @@ function EditDialog({ onCancel, children }) {
 
 function App() {
   const [view, setView] = useState('chat'); // 'chat', 'manual', 'dashboard'
-  const [formData, setFormData] = useState({
-    train: '',
-    date: '',
-    name: '',
-    pnr: '',
-    travelClass: '',
-    noOfBerth: '',
-    destination: '',
-    requestFrom: '',
-    priority: ''
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [triedAdd, setTriedAdd] = useState(false); // shows Required on the manual form once Add is pressed
+  const [missingTry, setMissingTry] = useState(0); // bumps on each Add with gaps, to move to the first one
 
   const [records, setRecords] = useState(() => loadRecords()); // everything saved on this device
   const [chatInput, setChatInput] = useState('');
@@ -175,11 +277,13 @@ function App() {
   const [leaving, setLeaving] = useState(false);
   const [leavingRow, setLeavingRow] = useState(null); // the one ticket being added on its own
   const [removingIds, setRemovingIds] = useState([]);
+  const [reordering, setReordering] = useState(false); // shows the up and down buttons on the list
   const [toast, setToast] = useState(null);
   const [scrolled, setScrolled] = useState(false);
 
   const composerRef = useRef(null);
   const previewRef = useRef(null);
+  const manualRef = useRef(null);
   const skipSave = useRef(false);
 
   // The main page's working list. Everything else stays in the dashboard.
@@ -206,6 +310,11 @@ function App() {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
+
+  // Reordering needs at least two tickets
+  useEffect(() => {
+    if (listRecords.length < 2) setReordering(false);
+  }, [listRecords.length]);
 
   // Asks the browser not to clear these records when the device runs low on space
   useEffect(() => {
@@ -237,6 +346,14 @@ function App() {
       previewRef.current.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
     }
   }, [printKey]);
+
+  // Takes him to the first gap on the manual form
+  useEffect(() => {
+    if (missingTry === 0) return;
+    const first = manualRef.current?.querySelector('.cell--missing input, .class-grid--missing button');
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+  }, [missingTry]);
 
   // Confirm the add, then go back up so the next message can be pasted straight away
   const notifyAdded = (count) => {
@@ -292,52 +409,72 @@ function App() {
     }
   };
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => withEdit(prev, name, value));
+  const editManualField = (field, value) => {
+    setFormData(prev => withEdit(prev, field, value));
   };
 
   const handleAddRecord = () => {
-    // Validate required fields
-    if (!formData.train || !formData.date || !formData.name || !formData.pnr ||
-        !formData.travelClass || !formData.noOfBerth || !formData.destination) {
-      alert('Please fill all required fields. Only Request From can be left blank.');
+    if (Object.keys(MANDATORY_FIELDS).some((field) => isBlank(formData[field]))) {
+      setTriedAdd(true);
+      setMissingTry(n => n + 1);
       return;
     }
 
-    setRecords(prev => [...prev, toSavedRecord(formData)]);
+    setRecords(prev => addByJourney(prev, [toSavedRecord(formData)]));
     notifyAdded(1);
+    setTriedAdd(false);
+    setFormData(EMPTY_FORM);
+  };
 
-    // Clear form
-    setFormData({
-      train: '',
-      date: '',
-      name: '',
-      pnr: '',
-      travelClass: '',
-      noOfBerth: '',
-      destination: '',
-      requestFrom: '',
-      priority: ''
+  // The row slides out, then the change lands. Undo puts it back, even mid-slide.
+  const removeWithUndo = (id, text, remove, restore) => {
+    let undone = false;
+    const finish = () => {
+      setRemovingIds(prev => prev.filter(removing => removing !== id));
+      if (!undone) remove();
+    };
+    if (prefersReducedMotion()) {
+      finish();
+    } else {
+      setRemovingIds(prev => [...prev, id]);
+      setTimeout(finish, 280);
+    }
+    setToast({
+      id: Date.now(),
+      text,
+      undo: () => {
+        undone = true;
+        setRemovingIds(prev => prev.filter(removing => removing !== id));
+        restore();
+      },
     });
   };
 
-  const handleDeleteRecord = (id) => {
-    const remove = () => setRecords(prev => prev.filter(record => record.id !== id));
-    if (prefersReducedMotion()) {
-      remove();
-      return;
-    }
-    setRemovingIds(prev => [...prev, id]);
-    setTimeout(remove, 280);
+  // The main page's list is only a view, so its ✕ hides the record and keeps it in the Dashboard
+  const removeFromList = (id) => {
+    const setInList = (inList) => setRecords(prev => prev.map(record => record.id === id ? { ...record, inList } : record));
+    removeWithUndo(id, 'Removed from the list', () => setInList(false), () => setInList(true));
+  };
+
+  const deleteRecord = (id) => {
+    const index = records.findIndex(record => record.id === id);
+    if (index < 0) return;
+    const deleted = records[index];
+    removeWithUndo(
+      id,
+      'Record deleted',
+      () => setRecords(prev => prev.filter(record => record.id !== id)),
+      () => setRecords(prev => {
+        if (prev.some(record => record.id === id)) return prev;
+        const restored = [...prev];
+        restored.splice(Math.min(index, restored.length), 0, deleted);
+        return restored;
+      })
+    );
   };
 
   const toggleDone = (id) => {
     setRecords(prev => prev.map(record => record.id === id ? { ...record, done: !record.done } : record));
-  };
-
-  const confirmDelete = (id) => {
-    if (window.confirm('Delete this record? This cannot be undone.')) handleDeleteRecord(id);
   };
 
   const deleteAllRecords = () => {
@@ -347,34 +484,30 @@ function App() {
   };
 
   const saveEdit = () => {
-    setRecords(prev => prev.map(record => record.id === editing.id ? applyEdit(record, editing) : record));
+    // A list that was in date order stays in date order when a date is corrected
+    setRecords(prev => {
+      const edited = prev.map(record => record.id === editing.id ? applyEdit(record, editing) : record);
+      return isListInJourneyOrder(prev) ? sortListByJourney(edited) : edited;
+    });
     setEditing(null);
     setToast({ id: Date.now(), text: 'Record updated' });
   };
 
-  const markExported = (list) => {
+  const markExported = (list, kind) => {
     const ids = new Set(list.map(({ id }) => id));
     const exportedAt = new Date().toISOString();
     setRecords(prev => prev.map(record => ids.has(record.id) ? { ...record, exportedAt } : record));
+    setToast({ id: Date.now(), text: `${kind} downloaded · ${list.length} record${list.length > 1 ? 's' : ''}` });
   };
 
   const handleClearForm = () => {
-    setFormData({
-      train: '',
-      date: '',
-      name: '',
-      pnr: '',
-      travelClass: '',
-      noOfBerth: '',
-      destination: '',
-      requestFrom: '',
-      priority: ''
-    });
+    setFormData(EMPTY_FORM);
+    setTriedAdd(false);
   };
 
   const confirmParsedData = () => {
     if (parsedData) {
-      setRecords(prev => [...prev, toSavedRecord(parsedData)]);
+      setRecords(prev => addByJourney(prev, [toSavedRecord(parsedData)]));
       setChatInput('');
       setParsedData(null);
       notifyAdded(1);
@@ -384,7 +517,7 @@ function App() {
   const confirmAllParsed = () => {
     if (multipleParsed) {
       const newRecords = multipleParsed.map((record) => toSavedRecord(record));
-      setRecords(prev => [...prev, ...newRecords]);
+      setRecords(prev => addByJourney(prev, newRecords));
       setChatInput('');
       setMultipleParsed(null);
       notifyAdded(newRecords.length);
@@ -412,14 +545,6 @@ function App() {
     }
   };
 
-  // The form's date picker holds 2026-11-30. Lookups compare and fill 30/11/2026.
-  const updateManualForm = (change) => {
-    setFormData((prev) => {
-      const updated = change({ ...prev, date: normalizeDate(prev.date) });
-      return { ...updated, date: toPickerDate(updated.date) };
-    });
-  };
-
   const updateMultipleParsed = (rowId) => (change) => {
     setMultipleParsed(prev => prev && prev.map(item => item.rowId === rowId ? change(item) : item));
   };
@@ -429,7 +554,7 @@ function App() {
     const add = () => {
       const remaining = multipleParsed.filter((item) => item.rowId !== rowId);
       const added = multipleParsed.find((item) => item.rowId === rowId);
-      setRecords(prev => [...prev, toSavedRecord(added)]);
+      setRecords(prev => addByJourney(prev, [toSavedRecord(added)]));
       setToast({ id: Date.now(), text: 'Record added' });
       setLeavingRow(null);
       if (remaining.length === 0) {
@@ -456,20 +581,10 @@ function App() {
     setParsedData(prev => withEdit(prev, field, value));
   };
 
-  const MANDATORY_FIELDS = {
-    train: 'Train Number',
-    date: 'Date',
-    name: 'Passenger Name',
-    pnr: 'PNR Number',
-    travelClass: 'Class',
-    noOfBerth: 'No. of Berth',
-    destination: 'Destination',
-  };
-
   const validateRecords = (recordsList) => {
     const errors = [];
     recordsList.forEach((record, idx) => {
-      const missing = Object.keys(MANDATORY_FIELDS).filter(f => !record[f] || record[f].trim() === '').map(f => MANDATORY_FIELDS[f]);
+      const missing = Object.keys(MANDATORY_FIELDS).filter(f => isBlank(record[f])).map(f => MANDATORY_FIELDS[f]);
       if (missing.length > 0) {
         errors.push(`Record ${idx + 1} (${record.name || 'Unnamed'}): Missing ${missing.join(', ')}`);
       }
@@ -550,9 +665,10 @@ function App() {
 
     // Generate Excel file
     XLSX.writeFile(wb, `Railway_Ticket_Records_${currentDate.replace(/\//g, '-')}.xlsx`);
-    markExported(list);
+    markExported(list, 'Excel');
   };
 
+  // The Emergency Quota statement the office files: A4 portrait, its columns, a black ruled grid
   const generatePDF = async (list) => {
     if (list.length === 0) {
       alert('Please add at least one record');
@@ -564,194 +680,54 @@ function App() {
       return;
     }
 
-    const currentDate = new Date().toLocaleDateString('en-GB');
-
-    // ── Canvas: A4 LANDSCAPE, margins 20mm L/R, 25mm top, 30mm bottom ──
-    const doc = new jsPDF('landscape', 'mm', 'a4');
-    const pageW   = 297;
-    const pageH   = 210;
+    const doc = new jsPDF('portrait', 'mm', 'a4');
     const marginL = 20;
-    const marginR = pageW - 20;   // 277mm
-    const marginT = 25;
+    const tableWidth = 170; // 210 - 20 - 20
 
-    // ── Off-white background ──────────────────────────────────────────
-    doc.setFillColor(252, 250, 245);
-    doc.rect(0, 0, pageW, pageH, 'F');
+    doc.addImage(await statementTitleImage(tableWidth), 'PNG', marginL, 10, tableWidth, 12);
 
-    // ── LOGO – perfectly centered ─────────────────────────────────────
-    const logoSize = 22;
-    const logoX    = (pageW - logoSize) / 2;
-    const logoY    = marginT;
-
-    try {
-      const logoImg = new Image();
-      logoImg.src   = '/indian-railways-logo.jpg';
-      await new Promise((resolve, reject) => {
-        logoImg.onload  = resolve;
-        logoImg.onerror = reject;
-      });
-      doc.addImage(logoImg, 'JPEG', logoX, logoY, logoSize, logoSize);
-    } catch (e) {
-      // fallback circle if logo missing
-      doc.setDrawColor(180, 0, 0);
-      doc.setLineWidth(0.5);
-      doc.circle(pageW / 2, logoY + logoSize / 2, logoSize / 2);
-    }
-
-    // ── HEADER TEXT ───────────────────────────────────────────────────
-    const headerTextY = logoY + 4;   // vertically centred with logo
-
-    // Left block
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.setTextColor(30, 30, 30);
-    doc.text('ACM(RES)', marginL, headerTextY);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.setTextColor(60, 60, 60);
-    doc.text('PCCM OFFICE, CSMT', marginL, headerTextY + 6);
-
-    // Right block (right-justified to right margin)
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.setTextColor(60, 60, 60);
-    doc.text("General Manager's Office.", marginR, headerTextY,      { align: 'right' });
-    doc.text('C.S.T Mumbai - 400 001.',   marginR, headerTextY + 6,  { align: 'right' });
-    doc.text(`Date: ${currentDate}`,       marginR, headerTextY + 12, { align: 'right' });
-
-    // ── DIVIDER LINE ──────────────────────────────────────────────────
-    const dividerY = logoY + logoSize + 6;
-    doc.setDrawColor(200, 195, 185);
-    doc.setLineWidth(0.4);
-    doc.line(marginL, dividerY, marginR, dividerY);
-
-    // ── "To Respected Sir," line above table ──────────────────────────
-    const toLineY = dividerY + 8;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(11);
-    doc.setTextColor(30, 30, 30);
-    doc.text('To Respected Sir,', marginL, toLineY);
-
-    // ── TABLE – starts below "To Respected Sir," ─────────────────────
-    const tableStartY = toLineY + 8;
-
-    const showImp = hasMust(list);
-    const tableData = list.map((r, i) => [
-      i + 1,
-      r.train,
-      r.date,
-      r.name,
-      r.pnr,
-      berthLabel(r),
-      r.destination,
-      r.requestFrom,
-      ...(showImp ? [r.priority] : [])
-    ]);
-
+    const ink = [0, 0, 0];
     doc.autoTable({
-      startY: tableStartY,
-      head: [['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'Class/No. of Berth', 'Destination', 'Request From', ...(showImp ? ['IMP'] : [])]],
-      body: tableData,
+      startY: 28,
+      head: [[...STATEMENT_HEAD.slice(0, -1), { content: 'REQ FROM', colSpan: 2 }]],
+      body: statementRows(list),
       theme: 'grid',
-      tableWidth: 257, // full usable width: 297 - 20L - 20R = 257mm
-      styles: {
-        font:          'helvetica',
-        fontSize:      10,
-        cellPadding:   { top: 3, bottom: 3, left: 4, right: 4 },
-        minCellHeight: 8,
-        lineColor:     [210, 205, 195],
-        lineWidth:     0.5,
-        textColor:     [30, 30, 30],
-        fillColor:     [252, 250, 245],
-        overflow:      'linebreak',
-      },
-      headStyles: {
-        fillColor:  [45, 41, 38],
-        textColor:  [255, 255, 255],
-        fontStyle:  'bold',
-        fontSize:   10,
-        halign:     'center',
-        valign:     'middle',
-      },
-      columnStyles: {
-        0: { halign: 'center', cellWidth: 19  },  // Sr-No
-        1: { halign: 'center', cellWidth: 20  },  // TRAIN
-        2: { halign: 'center', cellWidth: 28  },  // Date
-        3: { halign: 'left',   cellWidth: showImp ? 44 : 53 },  // NAME
-        4: { halign: 'center', cellWidth: 32  },  // PNR
-        5: { halign: 'center', cellWidth: 26  },  // Class/No. of Berth
-        6: { halign: 'left',   cellWidth: 28  },  // Destination
-        7: { halign: 'left',   cellWidth: showImp ? 40 : 51 },  // Request From
-        ...(showImp ? { 8: { halign: 'center', cellWidth: 20 } } : {}),  // IMP
-        // Total either way: 19+20+28+32+26+28 = 153mm, plus 104mm across NAME, Request From and IMP = 257mm
-      },
-      alternateRowStyles: {
-        fillColor: [246, 244, 238],
-      },
+      tableWidth,
       margin: { left: marginL, right: 20 },
+      styles: {
+        font: 'helvetica',
+        fontStyle: 'bold',
+        fontSize: 9,
+        textColor: ink,
+        lineColor: ink,
+        lineWidth: 0.25,
+        halign: 'center',
+        valign: 'middle',
+        cellPadding: { top: 1.6, bottom: 1.6, left: 1, right: 1 },
+        minCellHeight: 6,
+        overflow: 'linebreak',
+      },
+      headStyles: { font: 'courier', fontStyle: 'bold', fontSize: 8, fillColor: [255, 255, 255], textColor: ink, minCellHeight: 7 },
+      columnStyles: {
+        0: { cellWidth: 16 },                 // TRAIN NO
+        1: { cellWidth: 20 },                 // DATE
+        2: { cellWidth: 25, fontSize: 7.5 },  // NAME OF PASS
+        3: { cellWidth: 23 },                 // PNR NO
+        4: { cellWidth: 11 },                 // CLASS
+        5: { cellWidth: 11 },                 // BERTH
+        6: { cellWidth: 12 },                 // FROM
+        7: { cellWidth: 12 },                 // TO
+        8: { cellWidth: 11 },                 // RMK
+        9: { cellWidth: 21, font: 'times', fontStyle: 'normal' }, // REQ FROM: the official's position
+        10: { cellWidth: 8 },                 // REQ FROM: the initial of who asked
+        // 16+20+25+23+11+11+12+12+11+21+8 = 170mm, the full table width
+      },
     });
 
-    // ── FOOTER – 40mm gap after table ────────────────────────────────
-    const tableEndY  = doc.lastAutoTable.finalY;
-    const footerY    = tableEndY + 20;   // 40mm white space
-
-    // Left signature block with signature image above PRAVIN BARIA
-    try {
-      const signImg = new Image();
-      signImg.src = '/p_sign.png';
-      await new Promise((resolve, reject) => {
-        signImg.onload  = resolve;
-        signImg.onerror = reject;
-      });
-      // Place signature image - left aligned
-      const sigW = 40;
-      const sigH = 15;
-      doc.addImage(signImg, 'PNG', marginL, footerY - 5, sigW, sigH);
-    } catch (e) {
-      // fallback text if image missing
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10);
-      doc.setTextColor(120, 120, 120);
-      doc.text('(Signature)', marginL, footerY);
-    }
-
-    // Name and details under signature (left side)
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(30, 30, 30);
-    doc.text('PRAVIN BARIA', marginL, footerY + 16);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.setTextColor(60, 60, 60);
-    doc.text('Chief Office Superintendent', marginL, footerY + 22);
-    doc.text('GM Secretariat',              marginL, footerY + 28);
-    doc.text('+91-8828110017',              marginL, footerY + 34);
-
-    // Right side - SECRETARY CR
-    const sigX = marginR;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(30, 30, 30);
-    doc.text('SECRETARY CR', sigX, footerY + 16, { align: 'right' });
-
-    // ── SAVE ──────────────────────────────────────────────────────────
-    doc.save(`ACM_RES_Ticket_Records_${currentDate.replace(/\//g, '-')}.pdf`);
-    markExported(list);
+    const currentDate = new Date().toLocaleDateString('en-GB');
+    doc.save(`EQ_Statement_${currentDate.replace(/\//g, '-')}.pdf`);
+    markExported(list, 'PDF');
   };
-
-  // ── Reusable field list for previews ──────────────────────────────
-  const PREVIEW_FIELDS = [
-    { label: 'Passenger Name', field: 'name', wide: true },
-    { label: 'Train Number', field: 'train', mono: true },
-    { label: 'Date', field: 'date', mono: true },
-    { label: 'PNR Number', field: 'pnr', mono: true },
-    { label: 'Class', field: 'travelClass', picker: true },
-    { label: 'No. of Berth', field: 'noOfBerth' },
-    { label: 'Destination', field: 'destination' },
-    { label: 'Request From', field: 'requestFrom', optional: true },
-  ];
 
   const mustCount = listRecords.filter((record) => record.priority === 'Must').length;
   const pendingCount = listRecords.filter((record) => !record.done).length;
@@ -759,10 +735,11 @@ function App() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-  const renderTicket = (item, onEdit, onFetch, kicker, action, children) => {
-    const found = PREVIEW_FIELDS.filter(({ field }) => item[field]).length;
-    const missing = PREVIEW_FIELDS.filter(({ field, optional }) => !optional && !item[field]).length;
-    const toCheck = PREVIEW_FIELDS.filter(({ field }) => item.flags?.[field]).length;
+  // showFound is off when editing a saved record, since nothing is being read there
+  const renderTicket = ({ item, onEdit, onFetch, kicker, action = null, showFound = true, children }) => {
+    const found = RECORD_FIELDS.filter(({ field }) => !isBlank(item[field])).length;
+    const missing = RECORD_FIELDS.filter(({ field, optional }) => !optional && isBlank(item[field])).length;
+    const toCheck = RECORD_FIELDS.filter(({ field }) => item.flags?.[field]).length;
     const summary = missing > 0 ? `${missing} missing` : toCheck > 0 ? `${toCheck} to check` : `All ${found} found`;
     return (
       <>
@@ -770,39 +747,22 @@ function App() {
           <div className="pass-head">
             <span className="pass-kicker">{kicker}</span>
             {action}
-            <span className={`found ${missing === 0 && toCheck === 0 ? 'found--all' : ''}`}>
-              <span className="pips" aria-hidden="true">
-                {PREVIEW_FIELDS.map((_, i) => (
-                  <i key={i} className={i < found ? 'on' : ''} style={{ '--p': i }} />
-                ))}
+            {showFound && (
+              <span className={`found ${missing === 0 && toCheck === 0 ? 'found--all' : ''}`}>
+                <span className="pips" aria-hidden="true">
+                  {RECORD_FIELDS.map((_, i) => (
+                    <i key={i} className={i < found ? 'on' : ''} style={{ '--p': i }} />
+                  ))}
+                </span>
+                {summary}
               </span>
-              {summary}
-            </span>
+            )}
           </div>
           <TicketRoute destination={item.destination} />
         </div>
         <div className="ticket-body">
           <div className="perf" aria-hidden="true" />
-          <PnrLookup pnr={item.pnr} lookup={item.lookup} onFetch={onFetch} />
-          <div className="cell-grid">
-            {PREVIEW_FIELDS.filter(({ picker }) => !picker).map(({ label, field, wide, mono, optional }, i) => (
-              <label
-                key={field}
-                className={`cell ${wide ? 'cell--wide' : ''} ${!item[field] && !optional ? 'cell--missing' : item.flags?.[field] ? 'cell--check' : ''}`}
-                style={{ '--i': i }}
-              >
-                <span className="cell-label">{label}{!item[field] && !optional && <em>Required</em>}</span>
-                <input
-                  type="text"
-                  className={mono ? 'mono' : ''}
-                  value={item[field]}
-                  onChange={(e) => onEdit(field, e.target.value)}
-                />
-                {item[field] && item.flags?.[field] && <span className="cell-note">{item.flags[field]}</span>}
-              </label>
-            ))}
-          </div>
-          <ClassSelect required value={item.travelClass} flag={item.flags?.travelClass} onChange={(value) => onEdit('travelClass', value)} />
+          <RecordFields item={item} onEdit={onEdit} onFetch={onFetch} showRequired />
           <MustToggle value={item.priority} onChange={(value) => onEdit('priority', value)} />
           {children}
         </div>
@@ -810,21 +770,45 @@ function App() {
     );
   };
 
+  // The list exports in the order shown: by journey date unless it was reordered by hand
+  const inDateOrder = isListInJourneyOrder(records);
+
   const RecordsSection = () => (
     <div className="rec-section">
       <div className="rec-head">
         <h2>Records <span className="rec-count">{listRecords.length}</span></h2>
-        <button
-          className="link-danger"
-          onClick={() => {
-            if (window.confirm('Clear this list? The records stay saved in the Dashboard.')) {
-              setRecords(prev => prev.map(record => ({ ...record, inList: false })));
-            }
-          }}
-        >
-          Clear all
-        </button>
+        <div className="rec-head-actions">
+          {!inDateOrder && (
+            <button className="link-danger" onClick={() => setRecords(prev => sortListByJourney(prev))}>
+              Sort by date
+            </button>
+          )}
+          {reordering ? (
+            <button className="link-danger link-strong" onClick={() => setReordering(false)}>Done</button>
+          ) : (
+            <>
+              {listRecords.length > 1 && (
+                <button className="link-danger" onClick={() => setReordering(true)}>Reorder</button>
+              )}
+              <button
+                className="link-danger"
+                onClick={() => {
+                  if (window.confirm('Clear this list? The records stay saved in the Dashboard.')) {
+                    setRecords(prev => prev.map(record => ({ ...record, inList: false })));
+                  }
+                }}
+              >
+                Clear all
+              </button>
+            </>
+          )}
+        </div>
       </div>
+      {(reordering || !inDateOrder) && (
+        <p className="rec-order-note">
+          {reordering ? 'Move tickets up or down. Excel and PDF follow this order.' : 'Not in date order. Excel and PDF follow the order shown.'}
+        </p>
+      )}
       <div className="rec-list">
         {listRecords.map((record, idx) => {
           const [from, to] = splitRoute(record.destination);
@@ -833,19 +817,42 @@ function App() {
               <span className="stub-num">{idx + 1}</span>
               <div className="stub-body">
                 <p className="stub-route">{from} <i>→</i> {to}<span className="stub-train">{record.train}</span></p>
-                <p className="stub-name">{record.name} · {berthLabel(record)}</p>
+                <p className="stub-name">{record.name} · <span className="nowrap">{berthLabel(record)}</span></p>
                 <p className="stub-meta">PNR {record.pnr} · {record.date}</p>
                 <div className="rec-tags">
-                  {record.requestFrom && <span className="tag">{record.requestFrom}</span>}
+                  {(record.requestFrom || record.requestInitial) && <span className="tag">{requestLabel(record)}</span>}
                   {record.priority && <span className="tag tag--must">{record.priority}</span>}
                 </div>
               </div>
-              <div className="stub-actions">
-                <button className="stub-edit" onClick={() => setEditing(record)} aria-label={`Edit record ${idx + 1}`}>
-                  <PencilIcon />
-                </button>
-                <button className="stub-del" onClick={() => handleDeleteRecord(record.id)} aria-label={`Remove record ${idx + 1}`}>✕</button>
-              </div>
+              {reordering ? (
+                <div className="stub-actions">
+                  <button
+                    className="stub-edit"
+                    onClick={() => setRecords(prev => moveInList(prev, record.id, -1))}
+                    disabled={idx === 0}
+                    aria-label={`Move record ${idx + 1} up`}
+                  >
+                    <ChevronIcon up />
+                  </button>
+                  <button
+                    className="stub-edit"
+                    onClick={() => setRecords(prev => moveInList(prev, record.id, 1))}
+                    disabled={idx === listRecords.length - 1}
+                    aria-label={`Move record ${idx + 1} down`}
+                  >
+                    <ChevronIcon />
+                  </button>
+                </div>
+              ) : (
+                <div className="stub-actions">
+                  <button className="stub-edit" onClick={() => setEditing(record)} aria-label={`Edit record ${idx + 1}`}>
+                    <PencilIcon />
+                  </button>
+                  <button className="stub-del" onClick={() => removeFromList(record.id)} aria-label={`Remove record ${idx + 1} from the list`}>
+                    <CloseIcon />
+                  </button>
+                </div>
+              )}
             </div>
           );
         })}
@@ -875,29 +882,39 @@ function App() {
       </header>
 
       {toast && (
-        <div key={toast.id} className="toast" role="status" onAnimationEnd={(e) => { if (e.target === e.currentTarget) setToast(null); }}>
+        <div key={toast.id} className={`toast ${toast.undo ? 'toast--undo' : ''}`} role="status" onAnimationEnd={(e) => { if (e.target === e.currentTarget) setToast(null); }}>
           <span className="toast-check" aria-hidden="true">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 13l5 5L20 7" />
             </svg>
           </span>
           {toast.text}
+          {toast.undo && (
+            <button type="button" className="toast-undo" onClick={() => { toast.undo(); setToast(null); }}>Undo</button>
+          )}
         </div>
       )}
 
       {editing && (
         <EditDialog onCancel={() => setEditing(null)}>
-          {renderTicket(
-            editing,
-            (field, value) => setEditing(prev => withEdit(prev, field, value)),
-            () => fetchDetails(editing.pnr, setEditing),
-            'Edit record',
-            null,
-            <div className="form-actions">
-              <button className="btn-primary" onClick={saveEdit}>Save changes</button>
-              <button className="btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
-            </div>
-          )}
+          {renderTicket({
+            item: editing,
+            onEdit: (field, value) => setEditing(prev => withEdit(prev, field, value)),
+            onFetch: () => fetchDetails(editing.pnr, setEditing),
+            kicker: 'Edit record',
+            showFound: false,
+            action: (
+              <button type="button" className="pass-close" onClick={() => setEditing(null)} aria-label="Close without saving">
+                <CloseIcon />
+              </button>
+            ),
+            children: (
+              <div className="form-actions">
+                <button className="btn-primary" onClick={saveEdit}>Save changes</button>
+                <button className="btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
+              </div>
+            ),
+          })}
         </EditDialog>
       )}
 
@@ -919,6 +936,7 @@ function App() {
             </section>
 
             <div className="sheet">
+
               <div className={`composer-shell in ${reading ? 'is-reading' : ''}`} style={{ '--d': 2 }}>
                 <div className="composer-inner">
                   <textarea
@@ -931,8 +949,8 @@ function App() {
                       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && chatInput.trim() && !reading) handleExtract();
                     }}
                     aria-label="Booking request message"
+                    placeholder="Paste a WhatsApp request, one or many at once"
                   />
-                  {!chatInput && <TypedHint />}
                   {scanKey > 0 && <span key={scanKey} className="scan" aria-hidden="true" />}
                   <DetectChips text={chatInput} />
                   <div className="composer-tools">
@@ -974,12 +992,18 @@ function App() {
 
               {parsedData && (
                 <div className={`ticket ticket--print ${leaving ? 'ticket--leaving' : ''}`} key={printKey} ref={previewRef}>
-                  {renderTicket(parsedData, editParsedField, () => fetchDetails(parsedData.pnr, setParsedData), 'Check details', null, (
-                    <div className="form-actions">
-                      <button className="btn-primary" onClick={() => leaveThen(confirmParsedData)}>Confirm &amp; add</button>
-                      <button className="btn-ghost" onClick={() => setParsedData(null)}>Cancel</button>
-                    </div>
-                  ))}
+                  {renderTicket({
+                    item: parsedData,
+                    onEdit: editParsedField,
+                    onFetch: () => fetchDetails(parsedData.pnr, setParsedData),
+                    kicker: 'Check details',
+                    children: (
+                      <div className="form-actions">
+                        <button className="btn-primary" onClick={() => leaveThen(confirmParsedData)}>Confirm &amp; add</button>
+                        <button className="btn-ghost" onClick={() => setParsedData(null)}>Cancel</button>
+                      </div>
+                    ),
+                  })}
                 </div>
               )}
 
@@ -992,26 +1016,30 @@ function App() {
 
                   {multipleParsed.map((item, idx) => (
                     <div key={item.rowId} className={`ticket ticket--print ${leaving || leavingRow === item.rowId ? 'ticket--leaving' : ''}`} style={{ '--t': idx }}>
-                      {renderTicket(
+                      {renderTicket({
                         item,
-                        (field, value) => editMultipleParsedField(idx, field, value),
-                        () => fetchDetails(item.pnr, updateMultipleParsed(item.rowId)),
-                        `Record ${idx + 1}`,
-                        <button
-                          className="pass-remove"
-                          onClick={() => {
-                            const updated = multipleParsed.filter((_, i) => i !== idx);
-                            updated.length === 0 ? setMultipleParsed(null) : setMultipleParsed(updated);
-                          }}
-                        >
-                          Remove
-                        </button>,
-                        <div className="form-actions">
-                          <button className="btn-add-one" onClick={() => addOneParsed(item.rowId)} disabled={leavingRow !== null}>
-                            Add this record
+                        onEdit: (field, value) => editMultipleParsedField(idx, field, value),
+                        onFetch: () => fetchDetails(item.pnr, updateMultipleParsed(item.rowId)),
+                        kicker: `Record ${idx + 1}`,
+                        action: (
+                          <button
+                            className="pass-remove"
+                            onClick={() => {
+                              const updated = multipleParsed.filter((_, i) => i !== idx);
+                              updated.length === 0 ? setMultipleParsed(null) : setMultipleParsed(updated);
+                            }}
+                          >
+                            Remove
                           </button>
-                        </div>
-                      )}
+                        ),
+                        children: (
+                          <div className="form-actions">
+                            <button className="btn-add-one" onClick={() => addOneParsed(item.rowId)} disabled={leavingRow !== null}>
+                              Add this record
+                            </button>
+                          </div>
+                        ),
+                      })}
                     </div>
                   ))}
 
@@ -1024,14 +1052,17 @@ function App() {
                 </div>
               )}
 
-              <div className="stats in" style={{ '--d': 4 }}>
-                <div className="stat stat--saffron"><b key={listRecords.length}>{listRecords.length}</b><span>Total records</span></div>
-                <div className="stat stat--white"><b key={pendingCount}>{pendingCount}</b><span>Pending</span></div>
-                <div className="stat stat--green"><b key={mustCount}>{mustCount}</b><span>Importance: Must</span></div>
-              </div>
-
-              {listRecords.length > 0 ? RecordsSection() : (
-                <p className="stats-note in" style={{ '--d': 5 }}>Your records will line up here, ready for Excel and PDF.</p>
+              {listRecords.length > 0 ? (
+                <>
+                  <div className="stats in" style={{ '--d': 4 }}>
+                    <div className="stat"><b key={listRecords.length}>{listRecords.length}</b><span>Total records</span></div>
+                    <div className="stat"><b key={pendingCount}>{pendingCount}</b><span>Pending</span></div>
+                    <div className="stat"><b key={mustCount}>{mustCount}</b><span>Importance: Must</span></div>
+                  </div>
+                  {RecordsSection()}
+                </>
+              ) : (
+                <p className="stats-note in" style={{ '--d': 4 }}>Your records will line up here, ready for Excel and PDF.</p>
               )}
             </div>
           </>
@@ -1040,67 +1071,26 @@ function App() {
         {view === 'manual' && (
           <div className="sheet sheet--slide">
             <section className="intro intro--row">
-              <button className="btn-back" onClick={() => setView('chat')} aria-label="Back to AI Assist">←</button>
+              <button className="btn-back" onClick={() => setView('chat')} aria-label="Back to AI Assist"><BackIcon /></button>
               <div>
                 <h1 className="title title--sm">Manual entry</h1>
                 <p className="greet">Fetch the details from a PNR, or fill them in yourself.</p>
               </div>
             </section>
 
-            <div className="card">
-              <label className="cell cell--wide">
-                <span className="cell-label">PNR Number</span>
-                <input
-                  type="text"
-                  name="pnr"
-                  className="mono"
-                  inputMode="numeric"
-                  value={formData.pnr}
-                  onChange={handleInputChange}
-                  placeholder="8246890298"
-                />
-              </label>
-              <PnrLookup
-                pnr={formData.pnr}
-                lookup={formData.lookup}
-                onFetch={() => fetchDetails(formData.pnr, updateManualForm)}
+            <div className="card" ref={manualRef}>
+              <RecordFields
+                item={formData}
+                onEdit={editManualField}
+                onFetch={() => fetchDetails(formData.pnr, setFormData)}
+                showRequired={triedAdd}
               />
-              <div className="cell-grid">
-                {[
-                  { label: 'Passenger Name', name: 'name', placeholder: 'PRAMEELA RANI+1', wide: true },
-                  { label: 'Train Number', name: 'train', placeholder: '18520', mono: true },
-                  { label: 'No. of Berth', name: 'noOfBerth', placeholder: '2' },
-                  { label: 'Destination', name: 'destination', placeholder: 'LTT-RJY', wide: true },
-                  { label: 'Request From', name: 'requestFrom', placeholder: 'Secretary CR', wide: true },
-                ].map(({ label, name, placeholder, wide, mono }) => (
-                  <label className={`cell ${wide ? 'cell--wide' : ''} ${formData.flags?.[name] ? 'cell--check' : ''}`} key={name}>
-                    <span className="cell-label">{label}</span>
-                    <input
-                      type="text"
-                      name={name}
-                      className={mono ? 'mono' : ''}
-                      value={formData[name]}
-                      onChange={handleInputChange}
-                      placeholder={placeholder}
-                    />
-                    {formData.flags?.[name] && <span className="cell-note">{formData.flags[name]}</span>}
-                  </label>
-                ))}
-                <label className={`cell cell--wide ${formData.flags?.date ? 'cell--check' : ''}`}>
-                  <span className="cell-label">Date</span>
-                  <input type="date" name="date" value={formData.date} onChange={handleInputChange} />
-                  {formData.flags?.date && <span className="cell-note">{formData.flags.date}</span>}
-                </label>
-              </div>
-              <ClassSelect
-                value={formData.travelClass}
-                flag={formData.flags?.travelClass}
-                onChange={(value) => setFormData(prev => withEdit(prev, 'travelClass', value))}
-              />
-              <MustToggle
-                value={formData.priority}
-                onChange={(value) => setFormData(prev => ({ ...prev, priority: value }))}
-              />
+              <MustToggle value={formData.priority} onChange={(value) => editManualField('priority', value)} />
+              {triedAdd && Object.keys(MANDATORY_FIELDS).some((field) => isBlank(formData[field])) && (
+                <p key={missingTry} className="parse-err" role="alert">
+                  Fill in the fields marked Required. Only Request From can be left blank.
+                </p>
+              )}
               <div className="form-actions">
                 <button className="btn-primary" onClick={handleAddRecord}>Add record</button>
                 <button className="btn-ghost" onClick={handleClearForm}>Clear</button>
@@ -1118,7 +1108,7 @@ function App() {
             onBack={() => setView('chat')}
             onToggleDone={toggleDone}
             onEdit={setEditing}
-            onDelete={confirmDelete}
+            onDelete={deleteRecord}
             onDeleteAll={deleteAllRecords}
             onExcel={generateExcel}
             onPDF={generatePDF}

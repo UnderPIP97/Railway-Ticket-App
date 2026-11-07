@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdit, normalizeDate, normalizePriority, toPickerDate, dashboardStats, filterRecords, groupByJourney, journeyTime, loadRecords, saveRecords, toSavedRecord } from '../src/history.js';
+import { addByJourney, applyEdit, isListInJourneyOrder, moveInList, normalizeDate, normalizePriority, sortByJourney, sortListByJourney, toPickerDate, dashboardStats, filterRecords, groupByJourney, journeyTime, loadRecords, saveRecords, toSavedRecord } from '../src/history.js';
 
 const TODAY = new Date(2026, 10, 4, 15, 30);
 
@@ -178,4 +178,45 @@ test('dates convert both ways for the manual date picker', () => {
   assert.equal(normalizeDate('2026-11-05'), '05/11/2026');
   assert.equal(toPickerDate(''), '');
   assert.equal(normalizeDate(toPickerDate('30/11/2026')), '30/11/2026');
+});
+
+
+test('records sort by journey date, earliest first, undated last, ties kept in order', () => {
+  const list = [
+    record('09/12/2026', { name: 'C' }),
+    record('', { name: 'Undated' }),
+    record('05/12/2026', { name: 'A' }),
+    record('09/12/2026', { name: 'D' }),
+    record('07/12/2026', { name: 'B' }),
+  ];
+  assert.deepEqual(names(sortByJourney(list)), ['A', 'B', 'C', 'D', 'Undated']);
+});
+
+test('sorting the working list leaves dashboard-only records where they were', () => {
+  const list = [
+    record('09/12/2026', { name: 'C' }),
+    record('01/12/2026', { name: 'Old', inList: false }),
+    record('05/12/2026', { name: 'A' }),
+  ];
+  assert.equal(isListInJourneyOrder(list), false);
+  const sorted = sortListByJourney(list);
+  assert.deepEqual(names(sorted), ['A', 'Old', 'C']);
+  assert.equal(isListInJourneyOrder(sorted), true);
+});
+
+test('a new record joins the list at its date, and an undated one at the end', () => {
+  const list = [record('05/12/2026', { name: 'A' }), record('09/12/2026', { name: 'C' })];
+  const added = addByJourney(list, [record('07/12/2026', { name: 'B' }), record('01/12/2026', { name: 'First' }), record('', { name: 'Undated' })]);
+  assert.deepEqual(names(added), ['First', 'A', 'B', 'C', 'Undated']);
+});
+
+test('a record moves up or down the list past dashboard-only records, and stops at the ends', () => {
+  const a = record('05/12/2026', { name: 'A' });
+  const old = record('01/12/2026', { name: 'Old', inList: false });
+  const b = record('07/12/2026', { name: 'B' });
+  const list = [a, old, b];
+  assert.deepEqual(names(moveInList(list, b.id, -1)), ['B', 'Old', 'A']);
+  assert.deepEqual(names(moveInList(list, a.id, 1)), ['B', 'Old', 'A']);
+  assert.equal(moveInList(list, a.id, -1), list);
+  assert.equal(moveInList(list, b.id, 1), list);
 });

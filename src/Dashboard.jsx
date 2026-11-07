@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from 'react';
 import { berthLabel } from './classes.js';
-import { dashboardStats, filterRecords, groupByJourney } from './history.js';
+import { dashboardStats, filterRecords, groupByJourney, sortByJourney } from './history.js';
 
 const PERIODS = [
   { key: 'upcoming', label: 'Upcoming' },
@@ -43,10 +43,10 @@ function DashboardRow({ record, leaving, onToggleDone, onEdit, onDelete }) {
       </button>
       <div className="stub-body">
         <p className="stub-route">{from} <i>→</i> {to}<span className="stub-train">{record.train}</span></p>
-        <p className="stub-name">{record.name} · {berthLabel(record)}</p>
+        <p className="stub-name">{record.name} · <span className="nowrap">{berthLabel(record)}</span></p>
         <p className="stub-meta">PNR {record.pnr}</p>
         <div className="rec-tags">
-          {record.requestFrom && <span className="tag">{record.requestFrom}</span>}
+          {(record.requestFrom || record.requestInitial) && <span className="tag">{[record.requestFrom, record.requestInitial].filter(Boolean).join(' · ')}</span>}
           {record.priority && <span className="tag tag--must">{record.priority}</span>}
           {record.exportedAt && <span className="tag tag--quiet">Exported</span>}
         </div>
@@ -58,7 +58,11 @@ function DashboardRow({ record, leaving, onToggleDone, onEdit, onDelete }) {
             <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
           </svg>
         </button>
-        <button type="button" className="stub-del" onClick={() => onDelete(record.id)} aria-label={`Delete record for ${record.name || record.pnr}`}>✕</button>
+        <button type="button" className="stub-del" onClick={() => onDelete(record.id)} aria-label={`Delete record for ${record.name || record.pnr}`}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
       </div>
     </div>
   );
@@ -76,7 +80,11 @@ export default function Dashboard({ records, removingIds, onBack, onToggleDone, 
   return (
     <div className="sheet sheet--slide dash">
       <section className="intro intro--row">
-        <button className="btn-back" onClick={onBack} aria-label="Back to AI Assist">←</button>
+        <button className="btn-back" onClick={onBack} aria-label="Back to AI Assist">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M19 12H5M11 18l-6-6 6-6" />
+          </svg>
+        </button>
         <div>
           <h1 className="title title--sm">Dashboard</h1>
           <p className="greet">{records.length} record{records.length === 1 ? '' : 's'} saved on this device</p>
@@ -84,9 +92,9 @@ export default function Dashboard({ records, removingIds, onBack, onToggleDone, 
       </section>
 
       <div className="stats">
-        <div className="stat stat--saffron"><b>{stats.today}</b><span>Travelling today</span></div>
-        <div className="stat stat--white"><b>{stats.nextWeek}</b><span>Next 7 days</span></div>
-        <div className="stat stat--green"><b>{stats.mustPending}</b><span>Must pending</span></div>
+        <div className="stat"><b>{stats.today}</b><span>Travelling today</span></div>
+        <div className="stat"><b>{stats.nextWeek}</b><span>Next 7 days</span></div>
+        <div className="stat"><b>{stats.mustPending}</b><span>Must pending</span></div>
       </div>
 
       {records.length > 0 ? (
@@ -152,8 +160,9 @@ export default function Dashboard({ records, removingIds, onBack, onToggleDone, 
               <span className="action-label">showing</span>
             </div>
             <div className="action-btns">
-              <button className="btn-excel" onClick={() => onExcel(shown)}>Excel</button>
-              <button className="btn-pdf" onClick={() => onPDF(shown)}>PDF</button>
+              {/* Exports read earliest journey first, whichever way the list is grouped */}
+              <button className="btn-excel" onClick={() => onExcel(sortByJourney(shown))}>Excel</button>
+              <button className="btn-pdf" onClick={() => onPDF(sortByJourney(shown))}>PDF</button>
             </div>
           </div>
         </div>

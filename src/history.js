@@ -5,7 +5,7 @@
 const STORAGE_KEY = 'rail-babu-records-v1';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SEARCH_FIELDS = ['pnr', 'name', 'train', 'destination', 'requestFrom'];
-const KEPT_FIELDS = ['train', 'date', 'name', 'pnr', 'travelClass', 'noOfBerth', 'destination', 'requestFrom', 'priority'];
+const KEPT_FIELDS = ['train', 'date', 'name', 'pnr', 'travelClass', 'noOfBerth', 'destination', 'requestFrom', 'requestInitial', 'priority'];
 
 // A ticket is either a Must or nothing. Records saved earlier may say Urgent, Important or Normal.
 export const normalizePriority = (priority) => (['Must', 'Urgent', 'Important'].includes(priority) ? 'Must' : '');
@@ -72,6 +72,49 @@ export const journeyTime = ({ date }) => {
   const [day, month, year] = match.slice(1).map(Number);
   const parsed = new Date(year, month - 1, day);
   return parsed.getMonth() === month - 1 ? parsed.getTime() : null;
+};
+
+// Earliest journey first, as the exported letter should read. A record without a readable
+// date goes last, and records on the same day keep the order they were in.
+export const sortByJourney = (records) => records
+  .map((record, index) => ({ record, index, time: journeyTime(record) ?? Infinity }))
+  .sort((a, b) => (a.time - b.time) || (a.index - b.index))
+  .map(({ record }) => record);
+
+// Where the working list's records sit in the full saved array
+const listSlots = (records) => records.flatMap((record, index) => (record.inList ? [index] : []));
+
+export const isListInJourneyOrder = (records) => {
+  const list = records.filter((record) => record.inList);
+  return sortByJourney(list).every((record, index) => record === list[index]);
+};
+
+// Puts the working list in date order. Records only on the dashboard keep their places.
+export const sortListByJourney = (records) => {
+  const slots = listSlots(records);
+  const sorted = sortByJourney(slots.map((slot) => records[slot]));
+  const next = [...records];
+  slots.forEach((slot, index) => { next[slot] = sorted[index]; });
+  return next;
+};
+
+// New records join the working list at their journey date rather than at the end
+export const addByJourney = (records, added) => added.reduce((list, record) => {
+  const time = journeyTime(record);
+  const at = time === null ? -1 : list.findIndex((other) => other.inList && (journeyTime(other) ?? Infinity) > time);
+  return at < 0 ? [...list, record] : [...list.slice(0, at), record, ...list.slice(at)];
+}, records);
+
+// Moves a record one place up (-1) or down (1) the working list
+export const moveInList = (records, id, step) => {
+  const slots = listSlots(records);
+  const from = slots.findIndex((slot) => records[slot].id === id);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= slots.length) return records;
+  const next = [...records];
+  next[slots[from]] = records[slots[to]];
+  next[slots[to]] = records[slots[from]];
+  return next;
 };
 
 export const dashboardStats = (records, today = new Date()) => {

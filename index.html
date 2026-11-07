@@ -19,7 +19,14 @@
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>
-      if ('serviceWorker' in navigator) {
+      // On this computer an offline copy would keep serving old code, so it is removed here
+      // and the page reloads once without it
+      if ('serviceWorker' in navigator && location.hostname === 'localhost') {
+        navigator.serviceWorker.getRegistrations().then((registrations) => {
+          if (registrations.length === 0) return;
+          Promise.all(registrations.map((registration) => registration.unregister())).then(() => window.location.reload());
+        });
+      } else if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
           navigator.serviceWorker.register('/sw.js').then((registration) => {
             // Check for updates every 60 seconds
