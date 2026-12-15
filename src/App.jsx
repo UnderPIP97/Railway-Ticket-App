@@ -8,7 +8,7 @@ import { DetectChips } from './ComposerParts.jsx';
 import { extractRecords } from './extract.js';
 import { TRAVEL_CLASSES, berthLabel } from './classes.js';
 import { addByJourney, applyEdit, isListInJourneyOrder, isRecordsKey, loadRecords, moveInList, normalizeDate, saveRecords, sortListByJourney, toPickerDate, toSavedRecord } from './history.js';
-import { STATEMENT_HEAD, statementRows, statementTitleImage } from './statement.js';
+import { STATEMENT_HEAD, STATEMENT_WIDTHS, statementRows, statementTitleImage } from './statement.js';
 import { applyPnrDetails, confirmTktUrl, fetchPnrDetails, isValidPnr, pnrErrorMessage, pnrStatusLine } from './pnr.js';
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -160,6 +160,8 @@ const RECORD_FIELDS = [
 const MANDATORY_FIELDS = Object.fromEntries(
   RECORD_FIELDS.filter(({ optional }) => !optional).map(({ field, label }) => [field, label])
 );
+
+const OFFICE_MOBILE = '+91-8828110017';
 
 const EMPTY_FORM = {
   train: '',
@@ -592,7 +594,7 @@ function App() {
     return errors;
   };
 
-  // The IMP column only appears when a ticket on this list needs it
+  // The MUST column only appears when a ticket on this list needs it
   const hasMust = (list) => list.some((record) => record.priority === 'Must');
 
   const generateExcel = (list) => {
@@ -612,14 +614,14 @@ function App() {
     const wb = XLSX.utils.book_new();
 
     // Prepare data with exact format
-    const showImp = hasMust(list);
+    const showMust = hasMust(list);
     const data = [
-      ['CENTRAL RAILWAY', '', '', '', '', '', '', ...(showImp ? [''] : []), 'C.S.T Mumbai'],
+      ['CENTRAL RAILWAY', '', '', '', '', '', '', ...(showMust ? [''] : []), 'C.S.T Mumbai'],
       ["General Manager's Office"],
       [''], // Empty row
       ['ACM R  PCCM OFFICE  CSMT', '', '', '', '', `Date: ${currentDate}`],
       [''], // Empty row
-      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'Class/No. of Berth', 'Destination', 'REQUEST FROM', ...(showImp ? ['IMP'] : [])]
+      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'Class/No. of Berth', 'Destination', 'REQUEST FROM', ...(showMust ? ['MUST'] : [])]
     ];
 
     // Add records
@@ -633,7 +635,7 @@ function App() {
         berthLabel(record),
         record.destination,
         record.requestFrom,
-        ...(showImp ? [record.priority] : [])
+        ...(showMust ? [record.priority] : [])
       ]);
     });
 
@@ -642,7 +644,7 @@ function App() {
     data.push(['Pravin Baria', '', '', '', '', '', '', '', '']);
     data.push(['Chief Office Superintendent', '', '', '', '', '', '', '', '']);
     data.push(['GM Secretariat', '', '', '', '', '', '', '', '']);
-    data.push(['+91-8828110017', '', '', '', '', '', '', '', '']);
+    data.push([OFFICE_MOBILE, '', '', '', '', '', '', '', '']);
 
     // Create worksheet
     const ws = XLSX.utils.aoa_to_sheet(data);
@@ -657,7 +659,7 @@ function App() {
       { wch: 18 }, // Class/No. of Berth
       { wch: 15 }, // Destination
       { wch: 18 }, // REQUEST FROM
-      ...(showImp ? [{ wch: 8 }] : []) // IMP
+      ...(showMust ? [{ wch: 8 }] : []) // MUST
     ];
 
     // Add worksheet to workbook
@@ -668,7 +670,8 @@ function App() {
     markExported(list, 'Excel');
   };
 
-  // The Emergency Quota statement the office files: A4 portrait, its columns, a black ruled grid
+  // The Emergency Quota statement the office files: A4 landscape, its columns, a black ruled
+  // grid, then the signature block
   const generatePDF = async (list) => {
     if (list.length === 0) {
       alert('Please add at least one record');
@@ -680,9 +683,9 @@ function App() {
       return;
     }
 
-    const doc = new jsPDF('portrait', 'mm', 'a4');
+    const doc = new jsPDF('landscape', 'mm', 'a4');
     const marginL = 20;
-    const tableWidth = 170; // 210 - 20 - 20
+    const tableWidth = 257; // 297 - 20 - 20
 
     doc.addImage(await statementTitleImage(tableWidth), 'PNG', marginL, 10, tableWidth, 12);
 
@@ -697,7 +700,7 @@ function App() {
       styles: {
         font: 'helvetica',
         fontStyle: 'bold',
-        fontSize: 9,
+        fontSize: 10,
         textColor: ink,
         lineColor: ink,
         lineWidth: 0.25,
@@ -707,22 +710,46 @@ function App() {
         minCellHeight: 6,
         overflow: 'linebreak',
       },
-      headStyles: { font: 'courier', fontStyle: 'bold', fontSize: 8, fillColor: [255, 255, 255], textColor: ink, minCellHeight: 7 },
+      headStyles: { font: 'courier', fontStyle: 'bold', fontSize: 9, fillColor: [255, 255, 255], textColor: ink, minCellHeight: 7 },
       columnStyles: {
-        0: { cellWidth: 16 },                 // TRAIN NO
-        1: { cellWidth: 20 },                 // DATE
-        2: { cellWidth: 25, fontSize: 7.5 },  // NAME OF PASS
-        3: { cellWidth: 23 },                 // PNR NO
-        4: { cellWidth: 11 },                 // CLASS
-        5: { cellWidth: 11 },                 // BERTH
-        6: { cellWidth: 12 },                 // FROM
-        7: { cellWidth: 12 },                 // TO
-        8: { cellWidth: 11 },                 // RMK
-        9: { cellWidth: 21, font: 'times', fontStyle: 'normal' }, // REQ FROM: the official's position
-        10: { cellWidth: 8 },                 // REQ FROM: the initial of who asked
-        // 16+20+25+23+11+11+12+12+11+21+8 = 170mm, the full table width
+        ...Object.fromEntries(STATEMENT_WIDTHS.map((cellWidth, index) => [index, { cellWidth }])),
+        9: { cellWidth: STATEMENT_WIDTHS[9], font: 'times', fontStyle: 'normal' }, // REQ FROM: the official's position
+      },
+      // A long name or position shrinks to stay on one line
+      didParseCell: ({ section, column, cell }) => {
+        if (section !== 'body') return;
+        const room = STATEMENT_WIDTHS[column.index] - 2.5;
+        doc.setFont(cell.styles.font, cell.styles.fontStyle);
+        doc.setFontSize(cell.styles.fontSize);
+        const width = doc.getTextWidth(String(cell.raw ?? ''));
+        if (width > room) cell.styles.fontSize = Math.max(5, (cell.styles.fontSize * room) / width);
       },
     });
+
+    // The signature block stays in one piece, on a new page if this one is full
+    const blockHeight = 42;
+    let blockY = doc.lastAutoTable.finalY + 10;
+    if (blockY + blockHeight > 200) {
+      doc.addPage();
+      blockY = 20;
+    }
+    const signature = new Image();
+    signature.src = '/p_sign.png';
+    try {
+      await signature.decode();
+      doc.addImage(signature, 'PNG', marginL, blockY, 34, 18);
+    } catch {
+      // Without the image there is still room to sign by hand
+    }
+    doc.setTextColor(0, 0, 0);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('PRAVIN BARIA', marginL, blockY + 24);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text('Chief Office Superintendent', marginL, blockY + 29.5);
+    doc.text('GM Secretariat', marginL, blockY + 35);
+    doc.text(`Mobile: ${OFFICE_MOBILE}`, marginL, blockY + 40.5);
 
     const currentDate = new Date().toLocaleDateString('en-GB');
     doc.save(`EQ_Statement_${currentDate.replace(/\//g, '-')}.pdf`);

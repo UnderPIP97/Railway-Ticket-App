@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATEMENT_HEAD, statementRows } from '../src/statement.js';
+import { STATEMENT_HEAD, STATEMENT_WIDTHS, statementRows } from '../src/statement.js';
 import { applyEdit, toSavedRecord } from '../src/history.js';
 
 const ticket = (extra = {}) => ({
@@ -12,8 +12,13 @@ test('a statement row follows the sheet: dotted date, capital name, route split 
   assert.deepEqual(statementRows([ticket()])[0], ['12105', '05.12.2026', 'ASHA KULKARNI', '1234567890', '3A', '2', 'CSMT', 'NGP', '', 'SECY CR', 'J']);
 });
 
-test('a Must ticket shows IMP under RMK', () => {
-  assert.equal(statementRows([ticket({ priority: 'Must' })])[0][8], 'IMP');
+test('a Must ticket shows MUST under RMK', () => {
+  assert.equal(statementRows([ticket({ priority: 'Must' })])[0][8], 'MUST');
+});
+
+test('every box has a width, and together they fill the landscape page', () => {
+  assert.equal(STATEMENT_WIDTHS.length, statementRows([ticket()])[0].length);
+  assert.equal(STATEMENT_WIDTHS.reduce((sum, width) => sum + width, 0), 257);
 });
 
 test('Request From and the initial are both optional', () => {

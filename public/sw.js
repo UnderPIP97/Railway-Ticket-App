@@ -1,11 +1,12 @@
-const CACHE_NAME = 'rail-babu-v5';
+const CACHE_NAME = 'rail-babu-v6';
 const ASSETS = [
   '/',
   '/index.html',
   '/rail-babu-logo.svg',
   '/rail-babu-180.png',
   '/rail-babu-192.png',
-  '/rail-babu-512.png'
+  '/rail-babu-512.png',
+  '/p_sign.png'
 ];
 
 // Install new service worker immediately
