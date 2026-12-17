@@ -8,9 +8,9 @@ export const STATEMENT_TITLE = [
 
 export const STATEMENT_HEAD = ['TRAIN NO', 'DATE', 'NAME OF PASS', 'MOBILE', 'PNR NO', 'CLASS', 'BERTH', 'FROM', 'TO', 'RMK', 'REQ FROM'];
 
-// Millimetres, in the same order, with REQ FROM's two boxes last. They add up to 257, the
+// Millimetres, in the same order, with REQ FROM's two boxes last. They add up to 273, the
 // full width of a landscape page inside its margins.
-export const STATEMENT_WIDTHS = [18, 22, 50, 27, 25, 14, 14, 15, 15, 15, 31, 11];
+export const STATEMENT_WIDTHS = [18, 22, 54, 36, 25, 14, 14, 15, 15, 15, 34, 11];
 
 // The sheet writes dates as 08.11.2026 and splits the route into FROM and TO.
 // REQ FROM takes two boxes: the official's position, then the initial of who asked.

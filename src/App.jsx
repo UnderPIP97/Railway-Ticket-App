@@ -658,7 +658,7 @@ function App() {
       { wch: 10 }, // TRAIN
       { wch: 12 }, // Date
       { wch: 20 }, // NAME
-      { wch: 24 }, // MOBILE
+      { wch: 32 }, // MOBILE
       { wch: 15 }, // PNR
       { wch: 18 }, // Class/No. of Berth
       { wch: 15 }, // Destination
@@ -688,8 +688,8 @@ function App() {
     }
 
     const doc = new jsPDF('landscape', 'mm', 'a4');
-    const marginL = 20;
-    const tableWidth = 257; // 297 - 20 - 20
+    const marginL = 12;
+    const tableWidth = 273; // 297 - 12 - 12
 
     doc.addImage(await statementTitleImage(tableWidth), 'PNG', marginL, 10, tableWidth, 12);
 
@@ -700,7 +700,7 @@ function App() {
       body: statementRows(list),
       theme: 'grid',
       tableWidth,
-      margin: { left: marginL, right: 20 },
+      margin: { left: marginL, right: 12 },
       styles: {
         font: 'helvetica',
         fontStyle: 'bold',

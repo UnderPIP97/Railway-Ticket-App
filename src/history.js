@@ -2,6 +2,8 @@
 // They stay on the device because the site has no login, so a shared database would
 // let anyone with the link read passengers' details.
 
+import { formatMobile } from './mobile.js';
+
 const STORAGE_KEY = 'rail-babu-records-v1';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SEARCH_FIELDS = ['pnr', 'name', 'train', 'destination', 'requestFrom', 'mobile'];
@@ -13,7 +15,11 @@ export const normalizePriority = (priority) => (['Must', 'Urgent', 'Important'].
 export const loadRecords = (storage = window.localStorage) => {
   try {
     const saved = JSON.parse(storage.getItem(STORAGE_KEY));
-    return Array.isArray(saved) ? saved.map((record) => ({ ...record, priority: normalizePriority(record.priority) })) : [];
+    return Array.isArray(saved) ? saved.map((record) => ({
+      ...record,
+      priority: normalizePriority(record.priority),
+      ...(record.mobile ? { mobile: formatMobile(record.mobile) } : {}),
+    })) : [];
   } catch {
     return [];
   }
@@ -46,6 +52,7 @@ export const toPickerDate = (date = '') => {
 export const toSavedRecord = (draft, now = new Date()) => ({
   ...Object.fromEntries(KEPT_FIELDS.map((field) => [field, draft[field] ?? ''])),
   date: normalizeDate(draft.date),
+  mobile: formatMobile(draft.mobile),
   priority: normalizePriority(draft.priority),
   id: now.getTime() + Math.random(),
   savedAt: now.toISOString(),
@@ -60,6 +67,7 @@ export const applyEdit = (record, draft) => ({
   ...record,
   ...Object.fromEntries(KEPT_FIELDS.map((field) => [field, draft[field] ?? ''])),
   date: normalizeDate(draft.date),
+  mobile: formatMobile(draft.mobile),
   priority: normalizePriority(draft.priority),
   exportedAt: null,
 });

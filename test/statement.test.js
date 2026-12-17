@@ -18,7 +18,7 @@ test('a Must ticket shows MUST under RMK', () => {
 
 test('every box has a width, and together they fill the landscape page', () => {
   assert.equal(STATEMENT_WIDTHS.length, statementRows([ticket()])[0].length);
-  assert.equal(STATEMENT_WIDTHS.reduce((sum, width) => sum + width, 0), 257);
+  assert.equal(STATEMENT_WIDTHS.reduce((sum, width) => sum + width, 0), 273);
 });
 
 test('Request From and the initial are both optional', () => {

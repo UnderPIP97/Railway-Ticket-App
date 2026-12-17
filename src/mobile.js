@@ -3,7 +3,8 @@
 
 import { splitMessages } from './parser.js';
 
-const NUMBER = String.raw`(?:\+?91[ -]*|0)?\d(?:[ -]?\d){9}(?!\d)`;
+// Any country code in front, like +91, (+91), 0091 or 91, is read past and not kept
+const NUMBER = String.raw`(?:\(?(?:\+|00)?91\)?[ -]*|0)?\d(?:[ -]?\d){9}(?!\d)`;
 const LABEL = String.raw`\b(?:mob(?:ile)?|mo\s*no|ph(?:one)?|tel(?:ephone)?|cell|call|contact|whats\s?app)\b\)?\.?\s*(?:no\.?|number)?\s*[:.\-–—]*\s*`;
 // A second number may follow a slash or comma, or sit indented on the next line
 const ANOTHER = String.raw`(?:(?:[ \t]*[/,&][ \t]*|\n[ \t]+)${NUMBER})*`;
@@ -20,6 +21,11 @@ const toMobile = (value) => {
   const number = digits(value).slice(-10);
   return /^[6-9]\d{9}$/.test(number) ? number : null;
 };
+
+// Written as +91-9876543210 everywhere, so it can't be mistaken for a PNR. Text that isn't a
+// mobile number is left as typed.
+export const formatMobile = (value) => String(value ?? '').trim()
+  .replace(new RegExp(String.raw`(?<!\d)${NUMBER}`, 'g'), (match) => (toMobile(match) ? `+91-${toMobile(match)}` : match));
 
 // A labelled number is certain. Without a label, a ten-digit number that isn't a PNR is only likely.
 export const findMobiles = (text, pnrs = []) => {
@@ -48,6 +54,6 @@ export const addMobiles = (records, text) => {
     // Several tickets and several numbers in one message can't be paired with certainty
     const mixed = numbers.length > 1 && records.filter((other) => messageOf(other) === message).length > 1;
     const flags = sure && !mixed ? record.flags : { ...record.flags, mobile: 'Please check' };
-    return { ...record, mobile: numbers.join(' / '), flags };
+    return { ...record, mobile: formatMobile(numbers.join(' / ')), flags };
   });
 };
