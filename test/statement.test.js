@@ -4,16 +4,16 @@ import { STATEMENT_HEAD, STATEMENT_WIDTHS, statementRows } from '../src/statemen
 import { applyEdit, toSavedRecord } from '../src/history.js';
 
 const ticket = (extra = {}) => ({
-  train: '12105', date: '05/12/2026', name: 'Asha Kulkarni', pnr: '1234567890', travelClass: '3A', noOfBerth: '2',
+  train: '12105', date: '05/12/2026', name: 'Asha Kulkarni', mobile: '9876543210', pnr: '1234567890', travelClass: '3A', noOfBerth: '2',
   destination: 'CSMT-NGP', requestFrom: 'SECY CR', requestInitial: 'J', priority: '', ...extra,
 });
 
-test('a statement row follows the sheet: dotted date, capital name, route split into FROM and TO', () => {
-  assert.deepEqual(statementRows([ticket()])[0], ['12105', '05.12.2026', 'ASHA KULKARNI', '1234567890', '3A', '2', 'CSMT', 'NGP', '', 'SECY CR', 'J']);
+test('a statement row follows the sheet: dotted date, capital name, mobile, route split into FROM and TO', () => {
+  assert.deepEqual(statementRows([ticket()])[0], ['12105', '05.12.2026', 'ASHA KULKARNI', '9876543210', '1234567890', '3A', '2', 'CSMT', 'NGP', '', 'SECY CR', 'J']);
 });
 
 test('a Must ticket shows MUST under RMK', () => {
-  assert.equal(statementRows([ticket({ priority: 'Must' })])[0][8], 'MUST');
+  assert.equal(statementRows([ticket({ priority: 'Must' })])[0][9], 'MUST');
 });
 
 test('every box has a width, and together they fill the landscape page', () => {
@@ -23,7 +23,7 @@ test('every box has a width, and together they fill the landscape page', () => {
 
 test('Request From and the initial are both optional', () => {
   const [row] = statementRows([ticket({ requestFrom: '', requestInitial: undefined })]);
-  assert.deepEqual(row.slice(9), ['', '']);
+  assert.deepEqual(row.slice(10), ['', '']);
 });
 
 test('the heading has one REQ FROM over its two boxes', () => {

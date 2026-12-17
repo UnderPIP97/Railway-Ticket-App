@@ -3,6 +3,7 @@
 
 import { normalizeClass } from './classes.js';
 import { normalizePriority } from './history.js';
+import { addMobiles } from './mobile.js';
 import { parseBlock, splitMessages } from './parser.js';
 import { checkRecord } from './verify.js';
 
@@ -100,5 +101,5 @@ export const extractRecords = async (text) => {
   }));
 
   const missed = source === 'ai' ? findMissed(records, text) : [];
-  return { records: [...records, ...missed], source, missed: missed.length };
+  return { records: addMobiles([...records, ...missed], text), source, missed: missed.length };
 };

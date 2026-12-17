@@ -2,6 +2,7 @@
 // so the API key never reaches the browser. The underscore keeps this file from
 // becoming a route on Vercel.
 
+import { labelledNumbers } from '../src/mobile.js';
 import { splitMessages } from '../src/parser.js';
 
 const GROQ_URL ='https://api.groq.com/openai/v1/chat/completions';
@@ -58,7 +59,7 @@ Waitlist status like WL/167 or PQWR.49, departure times, age and phone numbers a
 // Removes phone numbers that are clearly labelled, or have a +91 prefix. A bare
 // 10-digit number stays because it may be the PNR.
 export const stripContactNumbers = (text) => text
-  .replace(/\b((?:mob(?:ile)?|mo\s*no|ph(?:one)?|cell|contact|whats\s?app)\b\)?\.?\s*(?:no\.?|number)?\s*[:.\-–—]*\s*)(?:\+?91[ -]*)?\d(?:[ -]?\d){9}(?!\d)(?:\n[ \t]+\d{10}(?!\d))*/gi, '$1[number removed]')
+  .replace(labelledNumbers(), '$1[number removed]')
   .replace(/\+91[ -]*\d{5}[ -]*\d{5}(?!\d)/g, '[number removed]');
 
 // Marks where each pasted message starts, so details don't cross between them

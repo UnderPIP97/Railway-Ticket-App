@@ -1,6 +1,9 @@
-import test, { afterEach } from 'node:test';
+import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { extractRecords } from '../src/extract.js';
+
+// The messages below carry real dates, so the clock is held before them
+mock.timers.enable({ apis: ['Date'], now: new Date(2026, 10, 4) });
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });

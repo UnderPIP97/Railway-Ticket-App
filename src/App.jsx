@@ -149,6 +149,7 @@ const RECORD_FIELDS = [
   { label: 'Train Number', field: 'train', mono: true, numeric: true, hint: 'e.g. 12105' },
   { label: 'Date', field: 'date', mono: true, date: true },
   { label: 'Passenger Name', field: 'name', wide: true, hint: 'As on the ticket' },
+  { label: 'Mobile', field: 'mobile', mono: true, wide: true, tel: true, optional: true, hint: 'Optional, 10 digits' },
   { label: 'Class', field: 'travelClass', picker: true },
   { label: 'No. of Berth', field: 'noOfBerth', numeric: true, hint: 'e.g. 2' },
   { label: 'Destination', field: 'destination', hint: 'e.g. CSMT-NGP' },
@@ -167,6 +168,7 @@ const EMPTY_FORM = {
   train: '',
   date: '',
   name: '',
+  mobile: '',
   pnr: '',
   travelClass: '',
   noOfBerth: '',
@@ -185,7 +187,7 @@ const requestLabel = ({ requestFrom, requestInitial }) => [requestFrom, requestI
 const isPickerDate = (date) => !date || /^\d{2}\/\d{2}\/\d{4}$/.test(date);
 
 function FieldCell({ spec, item, index, showRequired, onEdit }) {
-  const { label, field, wide, mono, numeric, optional, hint, date } = spec;
+  const { label, field, wide, mono, numeric, tel, optional, hint, date } = spec;
   const value = item[field] ?? '';
   const missing = showRequired && !optional && isBlank(value);
   const flag = !isBlank(value) && item.flags?.[field];
@@ -204,7 +206,7 @@ function FieldCell({ spec, item, index, showRequired, onEdit }) {
         <input
           {...inputProps}
           type="text"
-          inputMode={numeric ? 'numeric' : undefined}
+          inputMode={tel ? 'tel' : numeric ? 'numeric' : undefined}
           placeholder={hint}
           value={value}
           onChange={(e) => onEdit(field, e.target.value)}
@@ -616,12 +618,12 @@ function App() {
     // Prepare data with exact format
     const showMust = hasMust(list);
     const data = [
-      ['CENTRAL RAILWAY', '', '', '', '', '', '', ...(showMust ? [''] : []), 'C.S.T Mumbai'],
+      ['CENTRAL RAILWAY', '', '', '', '', '', '', '', ...(showMust ? [''] : []), 'C.S.T Mumbai'],
       ["General Manager's Office"],
       [''], // Empty row
       ['ACM R  PCCM OFFICE  CSMT', '', '', '', '', `Date: ${currentDate}`],
       [''], // Empty row
-      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'Class/No. of Berth', 'Destination', 'REQUEST FROM', ...(showMust ? ['MUST'] : [])]
+      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'MOBILE', 'PNR', 'Class/No. of Berth', 'Destination', 'REQUEST FROM', ...(showMust ? ['MUST'] : [])]
     ];
 
     // Add records
@@ -631,6 +633,7 @@ function App() {
         record.train,
         record.date,
         record.name,
+        record.mobile || '',
         record.pnr,
         berthLabel(record),
         record.destination,
@@ -655,6 +658,7 @@ function App() {
       { wch: 10 }, // TRAIN
       { wch: 12 }, // Date
       { wch: 20 }, // NAME
+      { wch: 24 }, // MOBILE
       { wch: 15 }, // PNR
       { wch: 18 }, // Class/No. of Berth
       { wch: 15 }, // Destination
@@ -713,7 +717,7 @@ function App() {
       headStyles: { font: 'courier', fontStyle: 'bold', fontSize: 9, fillColor: [255, 255, 255], textColor: ink, minCellHeight: 7 },
       columnStyles: {
         ...Object.fromEntries(STATEMENT_WIDTHS.map((cellWidth, index) => [index, { cellWidth }])),
-        9: { cellWidth: STATEMENT_WIDTHS[9], font: 'times', fontStyle: 'normal' }, // REQ FROM: the official's position
+        10: { cellWidth: STATEMENT_WIDTHS[10], font: 'times', fontStyle: 'normal' }, // REQ FROM: the official's position
       },
       // A long name or position shrinks to stay on one line
       didParseCell: ({ section, column, cell }) => {
@@ -846,6 +850,7 @@ function App() {
                 <p className="stub-route">{from} <i>→</i> {to}<span className="stub-train">{record.train}</span></p>
                 <p className="stub-name">{record.name} · <span className="nowrap">{berthLabel(record)}</span></p>
                 <p className="stub-meta">PNR {record.pnr} · {record.date}</p>
+                {record.mobile && <p className="stub-meta">Mobile {record.mobile}</p>}
                 <div className="rec-tags">
                   {(record.requestFrom || record.requestInitial) && <span className="tag">{requestLabel(record)}</span>}
                   {record.priority && <span className="tag tag--must">{record.priority}</span>}

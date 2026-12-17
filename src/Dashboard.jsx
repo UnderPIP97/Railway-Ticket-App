@@ -45,6 +45,7 @@ function DashboardRow({ record, leaving, onToggleDone, onEdit, onDelete }) {
         <p className="stub-route">{from} <i>→</i> {to}<span className="stub-train">{record.train}</span></p>
         <p className="stub-name">{record.name} · <span className="nowrap">{berthLabel(record)}</span></p>
         <p className="stub-meta">PNR {record.pnr}</p>
+        {record.mobile && <p className="stub-meta">Mobile {record.mobile}</p>}
         <div className="rec-tags">
           {(record.requestFrom || record.requestInitial) && <span className="tag">{[record.requestFrom, record.requestInitial].filter(Boolean).join(' · ')}</span>}
           {record.priority && <span className="tag tag--must">{record.priority}</span>}

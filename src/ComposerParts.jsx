@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { findMobiles } from './mobile.js';
 import { parseMessages, parseBlock, splitMessages } from './parser.js';
 
 const FIELDS = [
@@ -6,6 +7,7 @@ const FIELDS = [
   { label: 'Train', field: 'train' },
   { label: 'Date', field: 'date' },
   { label: 'Name', field: 'name' },
+  { label: 'Mobile', field: 'mobile' },
   { label: 'Class', field: 'travelClass' },
   { label: 'Berth', field: 'noOfBerth' },
   { label: 'Route', field: 'destination' },
@@ -15,7 +17,7 @@ const FIELDS = [
 // Lights up each field as soon as it is recognised in the message
 export function DetectChips({ text }) {
   const { found, requests } = useMemo(() => {
-    const blocks = splitMessages(text).map(parseBlock);
+    const blocks = splitMessages(text).map((message) => ({ ...parseBlock(message), mobile: findMobiles(message).numbers[0] }));
     return {
       found: FIELDS.filter(({ field }) => blocks.some((block) => block[field])).map(({ field }) => field),
       requests: parseMessages(text).length,

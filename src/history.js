@@ -4,8 +4,8 @@
 
 const STORAGE_KEY = 'rail-babu-records-v1';
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SEARCH_FIELDS = ['pnr', 'name', 'train', 'destination', 'requestFrom'];
-const KEPT_FIELDS = ['train', 'date', 'name', 'pnr', 'travelClass', 'noOfBerth', 'destination', 'requestFrom', 'requestInitial', 'priority'];
+const SEARCH_FIELDS = ['pnr', 'name', 'train', 'destination', 'requestFrom', 'mobile'];
+const KEPT_FIELDS = ['train', 'date', 'name', 'mobile', 'pnr', 'travelClass', 'noOfBerth', 'destination', 'requestFrom', 'requestInitial', 'priority'];
 
 // A ticket is either a Must or nothing. Records saved earlier may say Urgent, Important or Normal.
 export const normalizePriority = (priority) => (['Must', 'Urgent', 'Important'].includes(priority) ? 'Must' : '');
