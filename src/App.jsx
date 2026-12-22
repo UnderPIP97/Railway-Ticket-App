@@ -623,7 +623,7 @@ function App() {
       [''], // Empty row
       ['ACM R  PCCM OFFICE  CSMT', '', '', '', '', `Date: ${currentDate}`],
       [''], // Empty row
-      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'MOBILE', 'PNR', 'Class/No. of Berth', 'Destination', 'REQUEST FROM', ...(showMust ? ['MUST'] : [])]
+      ['Sr-No', 'TRAIN', 'Date', 'NAME', 'PNR', 'Class/No. of Berth', 'Destination', 'REQUEST FROM', ...(showMust ? ['MUST'] : []), 'MOBILE']
     ];
 
     // Add records
@@ -633,12 +633,12 @@ function App() {
         record.train,
         record.date,
         record.name,
-        record.mobile || '',
         record.pnr,
         berthLabel(record),
         record.destination,
         record.requestFrom,
-        ...(showMust ? [record.priority] : [])
+        ...(showMust ? [record.priority] : []),
+        record.mobile || ''
       ]);
     });
 
@@ -658,12 +658,12 @@ function App() {
       { wch: 10 }, // TRAIN
       { wch: 12 }, // Date
       { wch: 20 }, // NAME
-      { wch: 32 }, // MOBILE
       { wch: 15 }, // PNR
       { wch: 18 }, // Class/No. of Berth
       { wch: 15 }, // Destination
       { wch: 18 }, // REQUEST FROM
-      ...(showMust ? [{ wch: 8 }] : []) // MUST
+      ...(showMust ? [{ wch: 8 }] : []), // MUST
+      { wch: 32 }, // MOBILE
     ];
 
     // Add worksheet to workbook
@@ -696,7 +696,7 @@ function App() {
     const ink = [0, 0, 0];
     doc.autoTable({
       startY: 28,
-      head: [[...STATEMENT_HEAD.slice(0, -1), { content: 'REQ FROM', colSpan: 2 }]],
+      head: [STATEMENT_HEAD.map((label) => (label === 'REQ FROM' ? { content: label, colSpan: 2 } : label))],
       body: statementRows(list),
       theme: 'grid',
       tableWidth,
@@ -717,7 +717,7 @@ function App() {
       headStyles: { font: 'courier', fontStyle: 'bold', fontSize: 9, fillColor: [255, 255, 255], textColor: ink, minCellHeight: 7 },
       columnStyles: {
         ...Object.fromEntries(STATEMENT_WIDTHS.map((cellWidth, index) => [index, { cellWidth }])),
-        10: { cellWidth: STATEMENT_WIDTHS[10], font: 'times', fontStyle: 'normal' }, // REQ FROM: the official's position
+        9: { cellWidth: STATEMENT_WIDTHS[9], font: 'times', fontStyle: 'normal' }, // REQ FROM: the official's position
       },
       // A long name or position shrinks to stay on one line
       didParseCell: ({ section, column, cell }) => {

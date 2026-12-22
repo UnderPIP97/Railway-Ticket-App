@@ -9,11 +9,11 @@ const ticket = (extra = {}) => ({
 });
 
 test('a statement row follows the sheet: dotted date, capital name, mobile, route split into FROM and TO', () => {
-  assert.deepEqual(statementRows([ticket()])[0], ['12105', '05.12.2026', 'ASHA KULKARNI', '9876543210', '1234567890', '3A', '2', 'CSMT', 'NGP', '', 'SECY CR', 'J']);
+  assert.deepEqual(statementRows([ticket()])[0], ['12105', '05.12.2026', 'ASHA KULKARNI', '1234567890', '3A', '2', 'CSMT', 'NGP', '', 'SECY CR', 'J', '9876543210']);
 });
 
 test('a Must ticket shows MUST under RMK', () => {
-  assert.equal(statementRows([ticket({ priority: 'Must' })])[0][9], 'MUST');
+  assert.equal(statementRows([ticket({ priority: 'Must' })])[0][8], 'MUST');
 });
 
 test('every box has a width, and together they fill the landscape page', () => {
@@ -23,12 +23,13 @@ test('every box has a width, and together they fill the landscape page', () => {
 
 test('Request From and the initial are both optional', () => {
   const [row] = statementRows([ticket({ requestFrom: '', requestInitial: undefined })]);
-  assert.deepEqual(row.slice(10), ['', '']);
+  assert.deepEqual(row.slice(9, 11), ['', '']);
 });
 
 test('the heading has one REQ FROM over its two boxes', () => {
   assert.equal(STATEMENT_HEAD.length + 1, statementRows([ticket()])[0].length);
-  assert.equal(STATEMENT_HEAD.at(-1), 'REQ FROM');
+  assert.equal(STATEMENT_HEAD.at(-2), 'REQ FROM');
+  assert.equal(STATEMENT_HEAD.at(-1), 'MOBILE');
 });
 
 test('rows keep the order they are given', () => {
